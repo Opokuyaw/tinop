@@ -136,7 +136,7 @@ function Show-Week([switch]$NoShow) {
 
     $row = [System.Windows.Forms.FlowLayoutPanel]::new(); $row.AutoSize = $true; $row.WrapContents = $false; $row.BackColor = $C_Panel
     $row.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, 0)
-    $now = New-FlatButton 'Stand up now' $script:Accents[0] ([System.Drawing.Color]::White) 10
+    $now = New-FlatButton 'Stand up now' $script:Accents[0] $C_Bg 10   # dark text on green: 8.3:1 (white was 2.2:1)
     $now.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 8), 0)
     $now.add_Click({ try { $script:WeekForm.Close(); Start-Break; Update-Tray } catch { Write-Log "week-now: $_" } })
     $set = New-FlatButton 'Settings' $C_Track $C_Text 10; $set.Margin = [System.Windows.Forms.Padding]::new(0)
@@ -215,7 +215,7 @@ function New-WarnForm {
     $row = [System.Windows.Forms.FlowLayoutPanel]::new()
     $row.AutoSize = $true; $row.AutoSizeMode = 'GrowAndShrink'; $row.WrapContents = $false
     $row.Margin = [System.Windows.Forms.Padding]::new(0, (Px 10), 0, 0)
-    $script:WarnNow = New-FlatButton 'Stand up now' $script:Accents[0] ([System.Drawing.Color]::White) 10
+    $script:WarnNow = New-FlatButton 'Stand up now' $script:Accents[0] $C_Bg 10   # dark text on green: 8.3:1 (white was 2.2:1)
     $script:WarnNow.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 8), 0)
     $script:WarnSnooze = New-FlatButton (Get-SnoozeText) $C_Track $C_Text 10
     $script:WarnSnooze.Margin = [System.Windows.Forms.Padding]::new(0)

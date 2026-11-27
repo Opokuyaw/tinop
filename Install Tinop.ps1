@@ -42,6 +42,9 @@ if (Test-Path (Join-Path $dest 'lib')) { Remove-Item (Join-Path $dest 'lib') -Re
 New-Item -ItemType Directory -Force -Path (Join-Path $dest 'lib') | Out-Null
 foreach ($f in $appFiles) { Copy-Item -LiteralPath (Join-Path $src $f) -Destination $dest -Force }
 Copy-Item -Path (Join-Path $src 'lib\*.ps1') -Destination (Join-Path $dest 'lib') -Force
+# Tinop's own copy of its brand font (Poppins) and its licence
+if (Test-Path (Join-Path $dest 'fonts')) { Remove-Item (Join-Path $dest 'fonts') -Recurse -Force }
+if (Test-Path (Join-Path $src 'fonts')) { Copy-Item -Path (Join-Path $src 'fonts') -Destination $dest -Recurse -Force }
 $ico = Join-Path $dest 'Tinop.ico'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'Tinop.ps1') -ExportIcon $ico
 

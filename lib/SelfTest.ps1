@@ -280,6 +280,16 @@ $script:S.FocusMusicOn = $false; $script:S.FocusMusic = ''
 foreach ($dk in $script:Defaults.Keys) { $script:S[$dk] = $script:Defaults[$dk] }
 Assert ((Get-CurrentRoutine) -eq 'balanced') 'the default settings are the Balanced routine'
 
+# the brand font: Tinop's own Poppins, used without installing anything
+if (Test-Path (Join-Path $script:FontDir 'Poppins-Regular.ttf')) {
+    Assert ($script:FontFamilies.ContainsKey('Poppins') -and $script:FontFamilies.ContainsKey('Poppins SemiBold')) "Tinop loads its own Poppins"
+    $fb = Fnt 10; $fs = Fnt 10 'Bold'
+    Assert ($fb.Name -eq 'Poppins' -and $fs.Name -eq 'Poppins SemiBold') 'text uses Poppins, and SemiBold for bold'
+    Assert ($script:FontWpf -like 'file:///*/fonts/#Poppins') 'the break screen reads Poppins from the fonts folder'
+    Assert (Test-Path (Join-Path $script:FontDir 'OFL.txt')) "Poppins' licence travels with it"
+    $fb.Dispose(); $fs.Dispose()
+}
+
 # updates: reading GitHub's answer about the latest release
 Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'
 Assert ($script:S.UpdateCheck) 'the daily update check is on by default'

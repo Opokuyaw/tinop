@@ -32,16 +32,34 @@ if (-not $SmokeTest) {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $g0 = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $script:K = $g0.DpiX / 96.0; $g0.Dispose()
 function Px([double]$n) { [int][Math]::Round($n * $script:K) }
-# Poppins if it's installed, otherwise the nicest Windows font available.
-$script:FontNames = @((New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name })
+# Poppins, Tinop's brand font. Tinop carries its own copy (fonts\ next to Tinop.ps1, under the SIL Open Font
+# Licence in fonts\OFL.txt) and loads it just for itself, so it looks the same on every PC and nothing is
+# installed. Without that folder: an installed Poppins, else the nicest Windows font available.
+$script:FontDir = Join-Path $ScriptDir 'fonts'
+$script:FontFiles = $null            # Tinop's own fonts, by family name ('Poppins', 'Poppins SemiBold')
+$script:FontFamilies = @{}
+foreach ($ff in @(Get-ChildItem -LiteralPath $script:FontDir -Filter '*.ttf' -ErrorAction SilentlyContinue)) {
+    try {
+        if (-not $script:FontFiles) { $script:FontFiles = [System.Drawing.Text.PrivateFontCollection]::new() }
+        $script:FontFiles.AddFontFile($ff.FullName)                                   # for the font objects Tinop makes
+        [void][SubNative]::AddFontResourceEx($ff.FullName, 0x10, [IntPtr]::Zero)      # and for Windows' drawing of that text
+    } catch {}
+}
+if ($script:FontFiles) { foreach ($fam in $script:FontFiles.Families) { $script:FontFamilies[$fam.Name] = $fam } }
+$script:FontNames = @((New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }) + @($script:FontFamilies.Keys)
 function Select-Font([string[]]$choices) { foreach ($c in $choices) { if ($script:FontNames -contains $c) { return $c } }; 'Segoe UI' }
 $script:FontBody = Select-Font @('Poppins', 'Segoe UI Variable Text', 'Segoe UI')
 $script:FontSemi = Select-Font @('Poppins SemiBold', 'Segoe UI Variable Display Semib', 'Segoe UI Semibold')
-$script:FontWpf = $(if ($script:FontNames -contains 'Poppins') { 'Poppins' } else { 'Segoe UI' })
+# the break screen (WPF) reads fonts straight from a folder: "file:///…/fonts/#Poppins"
+$script:FontWpf = $(if ($script:FontFamilies.ContainsKey('Poppins')) { [Uri]::new($script:FontDir.TrimEnd('\') + '\').AbsoluteUri + '#Poppins' }
+    elseif ($script:FontNames -contains 'Poppins') { 'Poppins' } else { 'Segoe UI' })
 function Fnt([double]$size, [string]$style = 'Regular') {
     # Bold text uses the SemiBold cut, which looks softer than full bold.
-    if ($style -eq 'Bold') { return [System.Drawing.Font]::new($script:FontSemi, [single]$size, [System.Drawing.FontStyle]::Regular) }
-    [System.Drawing.Font]::new($script:FontBody, [single]$size, [System.Drawing.FontStyle]$style)
+    $name = $script:FontBody; $st = [System.Drawing.FontStyle]$style
+    if ($style -eq 'Bold') { $name = $script:FontSemi; $st = [System.Drawing.FontStyle]::Regular }
+    # Tinop's own copy has to be used by its family object: by name, Windows only finds installed fonts
+    if ($script:FontFamilies.ContainsKey($name)) { return [System.Drawing.Font]::new($script:FontFamilies[$name], [single]$size, $st) }
+    [System.Drawing.Font]::new($name, [single]$size, $st)
 }
 function Rgb([int]$r, [int]$g, [int]$b) { [System.Drawing.Color]::FromArgb($r, $g, $b) }
 function Mix-Color($a, $b, [double]$t) {

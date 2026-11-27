@@ -39,12 +39,15 @@ Name: "desktopicon"; Description: "Put a Tinop shortcut on the desktop"
 [InstallDelete]
 ; a fresh lib folder each time, so files removed in a new version don't linger
 Type: filesandordirs; Name: "{app}\lib"
+Type: filesandordirs; Name: "{app}\fonts"
 
 [Files]
 Source: "installer\stop-tinop.ps1"; Flags: dontcopy
 Source: "Tinop.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Tinop.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "lib\*.ps1"; DestDir: "{app}\lib"; Flags: ignoreversion
+; Poppins, Tinop's brand font, used by Tinop only (not installed into Windows), with its licence
+Source: "fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion
 Source: "installer\stop-tinop.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#IconFile}"; DestDir: "{app}"; DestName: "Tinop.ico"; Flags: ignoreversion
 

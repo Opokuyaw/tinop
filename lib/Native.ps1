@@ -17,6 +17,8 @@ public static class SubNative {
     private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    // Makes a font file usable by Tinop's own text drawing, for this process only (0x10 = FR_PRIVATE): nothing is installed.
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceEx(string lpszFilename, uint fl, IntPtr pdv);
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
     // Windows 11 rounded corners; silently does nothing on Windows 10.
     public static void RoundCorners(IntPtr hwnd) { try { int v = 2; DwmSetWindowAttribute(hwnd, 33, ref v, 4); } catch { } }
