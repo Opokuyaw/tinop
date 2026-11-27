@@ -32,6 +32,8 @@ $script:Defaults = [ordered]@{
     ActiveStart       = '07:00'
     ActiveEnd         = '22:00'
     MyRoutines        = @()
+    UpdateCheck       = $true
+    LastUpdateCheck   = ''
 }
 # ---------------------------------------------------------------- routines: ready-made work rhythms
 # Picking one fills in the schedule numbers; changing any of those numbers makes it "Custom".

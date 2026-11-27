@@ -125,6 +125,13 @@ function Build-Tray {
     $miTip.add_Click({ try { Show-Toast 'Health tip' (Get-NextTip) 12 } catch { Write-Log "tip: $_" } })
     $miSettings = [System.Windows.Forms.ToolStripMenuItem]::new('Settings...')
     $miSettings.add_Click({ try { Show-Settings } catch { Write-Log "settings: $_" } })
+    # updates: "Get Tinop x.y.z..." appears once a newer version is found; "Check for updates" only when there's somewhere to check
+    $script:MiUpdate = [System.Windows.Forms.ToolStripMenuItem]::new('Get the new Tinop...')
+    $script:MiUpdate.Font = Fnt 9 'Bold'; $script:MiUpdate.Visible = $false
+    $script:MiUpdate.add_Click({ try { Open-Update } catch { Write-Log "open update: $_" } })
+    $miCheck = [System.Windows.Forms.ToolStripMenuItem]::new("Check for updates (you have $TinopVersion)")
+    $miCheck.Visible = Test-UpdatesSetUp
+    $miCheck.add_Click({ try { Start-UpdateCheck -Manual } catch { Write-Log "check update: $_" } })
     $miExit = [System.Windows.Forms.ToolStripMenuItem]::new('Exit')
     $miExit.add_Click({
         $r = [System.Windows.Forms.MessageBox]::Show('Turn off stand-up reminders?', 'Tinop', 'YesNo', 'Question', 'Button2')
@@ -137,6 +144,7 @@ function Build-Tray {
     $miWeek.ToolTipText = 'Breaks done, minutes moving and your streak (or just left-click the icon)'
     $miWeek.add_Click({ try { Show-Week } catch { Write-Log "week: $_" } })
     [void]$m.Items.Add($miWeek)
+    [void]$m.Items.Add($script:MiUpdate)
     [void]$m.Items.Add([System.Windows.Forms.ToolStripSeparator]::new())
     [void]$m.Items.Add($miNow)
     [void]$m.Items.Add($miPause)
@@ -145,6 +153,7 @@ function Build-Tray {
     [void]$m.Items.Add($miMusic)
     [void]$m.Items.Add($miTip)
     [void]$m.Items.Add($miSettings)
+    [void]$m.Items.Add($miCheck)
     [void]$m.Items.Add([System.Windows.Forms.ToolStripSeparator]::new())
     [void]$m.Items.Add($miExit)
     $m.add_Opening({ try { Update-Tray -Menu } catch {} })
@@ -170,6 +179,8 @@ function Update-Tray([switch]$Menu) {
         $script:MiToday.Text = 'Today: {0} done, {1} skipped   Streak: {2} day{3}' -f $td.Done, $td.Skipped, $streak, $(if ($streak -eq 1) { '' } else { 's' })
     }
     $script:MiResume.Visible = [bool]$script:PausedUntil
+    $script:MiUpdate.Visible = [bool]$script:Update
+    if ($script:Update) { $script:MiUpdate.Text = "Get Tinop $($script:Update.Version)..." }
     if ($script:PausedUntil -or -not (Test-ActiveHours)) { $icon = $script:IconGrey }
     elseif ($script:Phase -eq 'Break' -or (Get-Remaining) -le 300) { $icon = $script:IconOrange }
     else { $icon = $script:IconGreen }

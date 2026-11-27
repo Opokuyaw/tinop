@@ -18,7 +18,9 @@ foreach ($folder in @([Environment]::GetFolderPath('Programs'), [Environment]::G
     $p = Join-Path $folder 'Tinop.lnk'
     if (Test-Path $p) { Remove-Item $p -Force }
 }
-Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Tinop' -Recurse -Force -ErrorAction SilentlyContinue
+foreach ($k in 'Tinop', 'Tinop_is1') {   # this one, and the one TinopSetup.exe makes
+    Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$k" -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 # the installed copy - only ever this exact folder, never the working folder this might have been run from
 if (Test-Path -LiteralPath $dest) {

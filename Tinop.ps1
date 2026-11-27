@@ -11,9 +11,16 @@
 #   Popups.ps1          the small note, "Your week" and the heads-up
 #   BreakScreen.ps1     the full-screen break and its animations
 #   SettingsWindow.ps1  the Settings and Focus music windows
+#   Updates.ps1         the once-a-day "is there a newer Tinop?" check
 #   Tray.ps1            the tray icon and its menu
 #   SelfTest.ps1        checks run by "Tinop.ps1 -SmokeTest"
 param([switch]$SmokeTest, [string]$ExportIcon)
+
+# This version of Tinop. Raise it before building a new setup file (Build Setup.cmd): major.minor.patch.
+$TinopVersion = '1.0.0'
+# Where new versions are published: the GitHub repository as "owner/name" (its Releases page).
+# Empty = the update check is off.
+$UpdateRepo = ''
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -22,7 +29,7 @@ Add-Type -AssemblyName System.Drawing
 $ScriptDir = Split-Path -Parent $PSCommandPath
 $LibDir = Join-Path $ScriptDir 'lib'
 # Loaded in this order, into this script's scope: each part can use everything loaded before it.
-$TinopParts = @('Native', 'Look', 'Settings', 'Sounds', 'Media', 'Cycle', 'Popups', 'BreakScreen', 'SettingsWindow', 'Tray')
+$TinopParts = @('Native', 'Look', 'Settings', 'Sounds', 'Media', 'Cycle', 'Popups', 'BreakScreen', 'SettingsWindow', 'Updates', 'Tray')
 foreach ($part in $TinopParts) {
     $file = Join-Path $LibDir "$part.ps1"
     if (-not (Test-Path -LiteralPath $file)) {
@@ -85,6 +92,7 @@ else { Show-Toast 'Tinop is on' ('I will remind you to stand every {0} min. Righ
 $warm = [System.Windows.Forms.Timer]::new(); $warm.Interval = 4000
 $warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })
 $warm.Start()
+Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $UpdateRepo is set)
 
 [System.Windows.Forms.Application]::Run()
 

@@ -253,6 +253,20 @@ Assert (@($script:MiMusic.DropDownItems | Where-Object { $_.Visible -or $_.Avail
 foreach ($dk in $script:Defaults.Keys) { $script:S[$dk] = $script:Defaults[$dk] }
 Assert ((Get-CurrentRoutine) -eq 'balanced') 'the default settings are the Balanced routine'
 
+# updates: reading GitHub's answer about the latest release
+Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'
+Assert ($script:S.UpdateCheck) 'the daily update check is on by default'
+$rel = { param($tag, $url = 'https://github.com/me/tinop/releases/tag/v9.9.9', $pre = $false) (@{ tag_name = $tag; html_url = $url; name = "Tinop $tag"; draft = $false; prerelease = $pre } | ConvertTo-Json) }
+$u = Read-ReleaseInfo (& $rel 'v1.2.0') '1.0.0' 'me/tinop'
+Assert ($u.Version -eq '1.2.0' -and $u.Url -eq 'https://github.com/me/tinop/releases/tag/v9.9.9') 'a newer release is found'
+Assert (-not (Read-ReleaseInfo (& $rel 'v1.0.0') '1.0.0' 'me/tinop') -and -not (Read-ReleaseInfo (& $rel '0.9.5') '1.0.0' 'me/tinop')) 'the same or an older release is not an update'
+Assert ((Read-ReleaseInfo (& $rel '1.0.10') '1.0.9' 'me/tinop').Version -eq '1.0.10') 'versions compare as numbers (1.0.10 is newer than 1.0.9)'
+Assert (-not (Read-ReleaseInfo (& $rel 'v2.0.0' -pre $true) '1.0.0' 'me/tinop')) 'preview releases are ignored'
+Assert (-not (Read-ReleaseInfo (& $rel 'latest-build') '1.0.0' 'me/tinop')) 'a tag that is not a version is ignored'
+$u = Read-ReleaseInfo (& $rel 'v2.0.0' 'https://evil.example/TinopSetup.exe') '1.0.0' 'me/tinop'
+Assert ($u.Url -eq 'https://github.com/me/tinop/releases/latest') "a link outside the repository's own page is never opened"
+Assert (-not (Test-UpdatesSetUp) -or $UpdateRepo -match '/') 'the update check is only on with a repository set'
+
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow
 $script:MiToday.Text = 'Today: -'

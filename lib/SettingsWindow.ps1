@@ -148,7 +148,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
 function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     if ($script:SettingsOpen) { return }
     $f = [System.Windows.Forms.Form]::new()
-    $f.Text = 'Tinop - Settings'
+    $f.Text = "Tinop $TinopVersion - Settings"
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
     $f.StartPosition = 'CenterScreen'; $f.TopMost = $true
     if ($script:IconGreen) { $f.Icon = $script:IconGreen }
@@ -392,6 +392,12 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.Startup = & $chk 'Start Tinop automatically when Windows starts' $startupOn
     $c.Startup.Margin = [System.Windows.Forms.Padding]::new((Px 2), (Px 12), 0, 0)
     [void]$outer.Controls.Add($c.Startup)
+    $updText = $(if (Test-UpdatesSetUp) { 'Check once a day whether a newer Tinop is out (only tells you; never installs by itself)' }
+        else { 'Check once a day whether a newer Tinop is out (not set up in this copy of Tinop)' })
+    $c.Updates = & $chk $updText ([bool]$script:S.UpdateCheck)
+    $c.Updates.Enabled = Test-UpdatesSetUp
+    $c.Updates.Margin = [System.Windows.Forms.Padding]::new((Px 2), (Px 4), 0, 0)
+    [void]$outer.Controls.Add($c.Updates)
     $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.FlowDirection = 'RightToLeft'
     $btns.Dock = 'Fill'; $btns.Margin = [System.Windows.Forms.Padding]::new(0, (Px 10), 0, 0)
     $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Save'; $ok.AutoSize = $true
@@ -429,6 +435,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.IdleResetMinutes  = [int]$c.Idle.Value
         $script:S.AwayOnlyCountdown = [bool]$c.Away.Checked
         $script:S.HoldWhenBusy      = [bool]$c.Busy.Checked
+        $script:S.UpdateCheck       = [bool]$c.Updates.Checked
         $script:S.Sound             = [bool]$c.Sound.Checked
         $script:S.TickStyle         = @($script:TickStyles.Keys)[[Math]::Max(0, $c.Style.SelectedIndex)]
         $script:S.TickSound         = $script:S.TickStyle -ne 'none'

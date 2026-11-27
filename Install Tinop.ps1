@@ -45,8 +45,9 @@ Copy-Item -Path (Join-Path $src 'lib\*.ps1') -Destination (Join-Path $dest 'lib'
 $ico = Join-Path $dest 'Tinop.ico'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'Tinop.ps1') -ExportIcon $ico
 
-# which version this is: the date, plus the git commit when this folder has history
-$version = (Get-Date).ToString('yyyy.M.d')
+# which version this is: $TinopVersion from Tinop.ps1, plus the git commit when this folder has history
+$version = '0.0.0'
+if ((Get-Content -Raw (Join-Path $src 'Tinop.ps1')) -match "(?m)^\`$TinopVersion\s*=\s*'([\d.]+)'") { $version = $Matches[1] }
 $commit = ''
 if (Get-Command git -ErrorAction SilentlyContinue) {
     try {
@@ -82,6 +83,8 @@ foreach ($folder in $folders) {
 }
 
 # 5. Settings > Apps: an entry for you only (HKCU, so no admin), with an Uninstall button.
+#    (If Tinop was installed before from TinopSetup.exe, that entry goes, so Tinop is only listed once.)
+Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Tinop_is1' -Recurse -Force -ErrorAction SilentlyContinue
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Tinop'
 New-Item -Path $key -Force | Out-Null
 $sizeKb = [int]((Get-ChildItem -Path $dest -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
