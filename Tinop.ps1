@@ -20,7 +20,7 @@ param([switch]$SmokeTest, [string]$ExportIcon)
 $TinopVersion = '1.0.0'
 # Where new versions are published: the GitHub repository as "owner/name" (its Releases page).
 # Empty = the update check is off.
-$UpdateRepo = ''
+$UpdateRepo = 'Opokuyaw/tinop'
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
