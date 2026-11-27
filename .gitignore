@@ -1,5 +1,5 @@
 # Made by Install Tinop.cmd from the logo code each time it runs
-Tinop.ico
+/Tinop.ico
 # Setup files made by Build Setup.cmd (they go on GitHub Releases, not in history)
 dist/
 
