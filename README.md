@@ -1,0 +1,66 @@
+<p align="center">
+  <img src="brand/logo/tinop-mark-128.png" width="96" height="96" alt="Tinop">
+</p>
+
+<h1 align="center">Tinop</h1>
+
+<p align="center"><strong>Reminds you to stand up and move.</strong><br>
+A small, free app for Windows 10 and 11 that lives by the clock, stays quiet while you work, and gets you up for a minute or two before sitting starts to hurt.</p>
+
+<p align="center"><a href="https://github.com/Opokuyaw/tinop/releases/latest"><strong>Download Tinop for Windows</strong></a></p>
+
+<p align="center"><img src="docs/images/break-screen.png" alt="Tinop's break screen: a countdown ring, what to do, and a health tip" width="820"></p>
+
+## What it does
+
+- **Reminds you on a rhythm that suits you.** Pick a routine (Balanced, Pomodoro, Deep focus, Move often, Light touch) or set your own and save it.
+- **Gives you fair warning.** A heads-up appears a minute before each break, so you can finish your sentence or snooze.
+- **Makes the break count.** A calm full-screen break tells you exactly what to do ("Do 10 calf raises"), counts down only while you're away from the keyboard, and shows a health tip. Every few breaks, a longer rest.
+- **Waits when you're busy.** Breaks hold while you're on a call, presenting or in a full-screen app, and start once you're free.
+- **Looks after your music.** Videos and music pause for the break and can carry on afterwards. Focus music can start your playlist when you get back to work.
+- **Shows your week.** Left-click the icon for breaks done, time moving, your streak and a day-by-day chart.
+
+<p align="center">
+  <img src="docs/images/heads-up.png" alt="The heads-up before a break" width="380">
+  &nbsp;
+  <img src="docs/images/your-week.png" alt="Your week: breaks done, time moving and a day-by-day chart" width="340">
+</p>
+
+## Install
+
+1. Download **TinopSetup** from the [latest release](https://github.com/Opokuyaw/tinop/releases/latest) and run it. It installs just for you; no admin password.
+2. Windows may say *"Windows protected your PC"*, because the setup file isn't code-signed yet. Click **More info**, then **Run anyway**.
+3. Look for the gold Tinop icon by the clock (click the **^** arrow if it's hidden). Right-click it for options; left-click it for your week.
+
+**Updating:** Tinop checks once a day whether a newer version is out and tells you; it never installs anything by itself. Run the new setup file over the old one and your settings and stats stay.
+**Uninstalling:** Settings > Apps > Tinop > Uninstall. Your settings and stats stay in `%APPDATA%\Tinop` until you delete that folder.
+
+<p align="center"><img src="docs/images/settings.png" alt="Tinop's Settings: schedule, breaks, sounds and music" width="560"></p>
+
+## Your privacy
+
+Everything stays on your PC: your settings, your stats and your music choices. The only time Tinop goes online is the once-a-day update check, which asks GitHub for the latest release of this repository and sends nothing about you. You can turn it off in Settings.
+
+## For developers
+
+Tinop is PowerShell 5.1 with WinForms and WPF, in one starting script and a `lib` folder of parts.
+
+| | |
+| --- | --- |
+| `Tinop.ps1` | Starts Tinop and lists its parts, in load order. |
+| `lib/` | The parts: timer and breaks, break screen, pop-ups, settings, tray, music, updates. |
+| `Install Tinop.cmd` | Installs this folder as Tinop for your user (and updates it after a change). |
+| `Build Setup.cmd` | Checks every file, runs the self-test, and builds `dist/TinopSetup-<version>.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php). |
+| `brand/` | The brand kit: logo files, colours, type, voice and the brand book. |
+
+Run the self-test any time:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Tinop.ps1 -SmokeTest
+```
+
+It ends with `SMOKE OK`. New releases: raise `$TinopVersion` in `Tinop.ps1`, build, and publish a GitHub release tagged `v<version>` with the setup file attached.
+
+## Credits
+
+Tinop's typeface is [Poppins](https://github.com/itfoundry/Poppins) by the Poppins Project Authors, under the SIL Open Font License 1.1 (see `fonts/OFL.txt`). Health tips are general wellbeing advice, not medical advice.
