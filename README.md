@@ -61,6 +61,8 @@ powershell -ExecutionPolicy Bypass -File Tinop.ps1 -SmokeTest
 
 It ends with `SMOKE OK`. New releases: raise `$TinopVersion` in `Tinop.ps1`, build, and publish a GitHub release tagged `v<version>` with the setup file attached.
 
-## Credits
+## Licence and credits
 
-Tinop's typeface is [Poppins](https://github.com/itfoundry/Poppins) by the Poppins Project Authors, under the SIL Open Font License 1.1 (see `fonts/OFL.txt`). Health tips are general wellbeing advice, not medical advice.
+Tinop is free and open source under the [MIT License](LICENSE): use it, change it and share it, keeping the copyright notice.
+
+Tinop's typeface is [Poppins](https://github.com/itfoundry/Poppins) by the Poppins Project Authors, under its own licence, the SIL Open Font License 1.1 (see `fonts/OFL.txt`). Health tips are general wellbeing advice, not medical advice.
