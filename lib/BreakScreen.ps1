@@ -7,7 +7,6 @@
 # by the graphics card and stay smooth. Other monitors get a simple dimmed screen.
 function ConvertTo-Wpf($c, [int]$a = 255) { [System.Windows.Media.Color]::FromArgb([byte]$a, $c.R, $c.G, $c.B) }
 function ConvertTo-Hex($c) { '#{0:X2}{1:X2}{2:X2}' -f $c.R, $c.G, $c.B }
-function Get-Inv([double]$v) { $v.ToString('0.##', [Globalization.CultureInfo]::InvariantCulture) }
 
 $script:WpfCode = @'
 using System;

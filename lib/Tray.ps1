@@ -46,6 +46,10 @@ function Update-RoutineMenu {
 }
 
 function Update-MusicMenu {
+    # focus music off: just a way to turn it on. On: Play now and Change music.
+    $fm = [bool]$script:S.FocusMusicOn
+    if ($script:MiPlayMusic) { $script:MiPlayMusic.Visible = $fm }
+    if ($script:MiMusicSet) { $script:MiMusicSet.Text = $(if ($fm) { 'Change music...' } else { 'Turn on focus music...' }) }
     $on = [bool]$script:FolderPlayer
     foreach ($it in @($script:MiSongSep, $script:MiSong, $script:MiPauseSong, $script:MiNextSong, $script:MiStopSong)) { if ($it) { $it.Visible = $on } }
     if (-not $on -or -not $script:MiSong) { return }
@@ -96,9 +100,9 @@ function Build-Tray {
     $miRoutine.add_DropDownOpening({ try { Update-RoutineMenu } catch { Write-Log "routine menu: $_" } })
 
     $miMusic = [System.Windows.Forms.ToolStripMenuItem]::new('Focus music')
-    $miPlay = [System.Windows.Forms.ToolStripMenuItem]::new('Play now')
+    $miPlay = [System.Windows.Forms.ToolStripMenuItem]::new('Play now'); $script:MiPlayMusic = $miPlay
     $miPlay.add_Click({ try { Request-FocusMusic 'manual' } catch { Write-Log "focus music: $_" } })
-    $miMusicSet = [System.Windows.Forms.ToolStripMenuItem]::new('Choose music...')
+    $miMusicSet = [System.Windows.Forms.ToolStripMenuItem]::new('Change music...'); $script:MiMusicSet = $miMusicSet
     $miMusicSet.add_Click({
         if ($script:MusicSettingsOpen) { return }
         $script:MusicSettingsOpen = $true

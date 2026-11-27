@@ -14,6 +14,12 @@
 #   Updates.ps1         the once-a-day "is there a newer Tinop?" check
 #   Tray.ps1            the tray icon and its menu
 #   SelfTest.ps1        checks run by "Tinop.ps1 -SmokeTest"
+#
+# Scope - what Tinop is for, so it stays small and dependable:
+#   The core is getting you up regularly: the timer, the heads-up, the break screen, longer breaks, waiting
+#   during calls, routines and "Your week". Changes there come first and must keep the self-test passing.
+#   Focus music is an optional extra: off by default, out of the way until you switch it on, and it must
+#   never get in the way of a break. New features need a clear reason; prefer making the core better.
 param([switch]$SmokeTest, [string]$ExportIcon)
 
 # This version of Tinop. Raise it before building a new setup file (Build Setup.cmd): major.minor.patch.

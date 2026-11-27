@@ -249,7 +249,34 @@ Assert ((Get-MusicSummary) -eq 'On - Spotify, at work start and after breaks') '
 $script:S.FocusMusic = ''; Assert ((Get-MusicSummary) -like '*whatever you played last*') 'empty means carry on with the last music'
 Show-MusicSettings $null -NoShow; Assert ($script:LastMusicForm.Text -eq 'Tinop - Focus music') 'focus music window builds'
 $script:LastMusicForm.Dispose()
-Assert (@($script:MiMusic.DropDownItems | Where-Object { $_.Visible -or $_.Available }).Count -ge 2 -and -not $script:MiNextSong.Available) 'tray has Focus music > Play now / Choose music; song controls only while Tinop plays'
+Assert ($script:MiMusicSet.Available -and -not $script:MiNextSong.Available) 'tray has a Focus music menu; song controls only while Tinop plays'
+
+# the Focus music window: three plain choices, with honest hints
+Assert ((Get-MusicKind '') -eq 'last' -and (Get-MusicKind 'D:\Music') -eq 'local' -and (Get-MusicKind '"D:\Gone\song.mp3"') -eq 'local' -and
+    (Get-MusicKind '\\server\music') -eq 'local' -and (Get-MusicKind 'https://music.youtube.com/playlist?list=x') -eq 'link' -and (Get-MusicKind 'spotify:playlist:x') -eq 'link') 'a saved choice opens on the right option'
+$script:YtMusicAppAt = [DateTime]::UtcNow; $script:YtMusicApp = $null
+Assert ((Get-MusicLinkHint 'https://music.youtube.com/playlist?list=x') -like '*browser*') 'YouTube Music without the app: opens in the browser'
+$script:YtMusicApp = @{ File = 'x'; Args = 'x'; AppId = 'cinhimbnkkaeohfgghhklpknlkffjgod' }
+Assert ((Get-MusicLinkHint 'https://music.youtube.com/playlist?list=x') -like '*YouTube Music app*') 'YouTube Music with the app: says it opens in the app'
+$script:YtMusicAppAt = [DateTime]::MinValue; $script:YtMusicApp = $null
+Assert ((Get-MusicLinkHint 'https://example.com/radio') -like '*press play*' -and (Get-MusicLinkHint '') -like '*Copy link*') 'other links say you may need to press play'
+if (-not (Test-LinkApp 'spotify')) { Assert ((Get-MusicLinkHint 'https://open.spotify.com/playlist/x') -like "*won't start by itself*") 'Spotify without its app says plainly it will not start by itself' }
+foreach ($case in @(@{ T = $md; K = 'KLocal' }, @{ T = 'https://www.youtube.com/playlist?list=x'; K = 'KLink' }, @{ T = ''; K = 'KLast' })) {
+    $script:S.FocusMusic = $case.T; $script:S.FocusMusicOn = $true
+    Show-MusicSettings $null -NoShow
+    $mc = $script:MusicCtl
+    Assert ($mc[$case.K].Checked -and (& $mc.GetTarget) -eq $case.T) "the window opens on '$($case.K)' and keeps what was saved"
+    Assert ($mc.StartBox.Visible -eq ($case.K -ne 'KLast') -or -not $script:LastMusicForm.Visible) 'start-fresh / carry-on only shows for a folder or a link'
+    $script:LastMusicForm.Dispose()
+}
+$script:S.FocusMusicOn = $false; Show-MusicSettings $null -NoShow
+Assert ($script:MusicCtl.MusicOff -and -not $script:MusicCtl.KLocal.Enabled -and -not $script:MusicCtl.When.Enabled) 'with focus music off, the choices are greyed out'
+$script:LastMusicForm.Dispose()
+Update-MusicMenu
+Assert ($script:MiMusicSet.Text -eq 'Turn on focus music...' -and -not $script:MiPlayMusic.Available) 'off: the tray only offers to turn it on'
+$script:S.FocusMusicOn = $true; Update-MusicMenu
+Assert ($script:MiMusicSet.Text -eq 'Change music...') 'on: the tray offers Play now and Change music'
+$script:S.FocusMusicOn = $false; $script:S.FocusMusic = ''
 foreach ($dk in $script:Defaults.Keys) { $script:S[$dk] = $script:Defaults[$dk] }
 Assert ((Get-CurrentRoutine) -eq 'balanced') 'the default settings are the Balanced routine'
 

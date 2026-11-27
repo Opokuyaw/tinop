@@ -45,88 +45,138 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
         $l = [System.Windows.Forms.Label]::new(); $l.Text = $text; $l.AutoSize = $true; $l.Font = Fnt 10 'Bold'
         $l.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, (Px 2)); $l
     }
+    $indent = { param($ctl, [int]$top = 0, [int]$bottom = 0) $ctl.Margin = [System.Windows.Forms.Padding]::new((Px 22), (Px $top), 0, (Px $bottom)); $ctl }
+    $flow = { $p = [System.Windows.Forms.FlowLayoutPanel]::new(); $p.AutoSize = $true; $p.WrapContents = $false; $p }
     $m = @{}
     $m.On = [System.Windows.Forms.CheckBox]::new(); $m.On.Text = 'Play my focus music when a focus session starts'; $m.On.AutoSize = $true
-    $m.On.Checked = [bool]$script:S.FocusMusicOn; $m.On.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 10))
+    $m.On.Checked = [bool]$script:S.FocusMusicOn; $m.On.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 8))
     $t.Controls.Add($m.On)
-    $t.Controls.Add((& $head 'What to play'))
-    $row = [System.Windows.Forms.FlowLayoutPanel]::new(); $row.AutoSize = $true; $row.WrapContents = $false; $row.Margin = [System.Windows.Forms.Padding]::new(0)
-    $m.Target = [System.Windows.Forms.TextBox]::new(); $m.Target.Width = Px 300; $m.Target.Text = [string]$script:S.FocusMusic
-    $m.Target.Margin = [System.Windows.Forms.Padding]::new(0, (Px 2), (Px 6), 0)
-    $m.File = [System.Windows.Forms.Button]::new(); $m.File.Text = 'File...'; $m.File.AutoSize = $true; $m.File.Margin = [System.Windows.Forms.Padding]::new(0)
-    $m.Folder = [System.Windows.Forms.Button]::new(); $m.Folder.Text = 'Folder...'; $m.Folder.AutoSize = $true; $m.Folder.Margin = [System.Windows.Forms.Padding]::new((Px 4), 0, 0, 0)
-    $row.Controls.AddRange(@($m.Target, $m.File, $m.Folder))
-    $t.Controls.Add($row)
-    $t.Controls.Add((& $hint 'Paste a Spotify, YouTube or YouTube Music playlist link (Share > Copy link), or pick a song, a playlist file, a folder of music or your music app. Leave it empty to carry on with whatever you played last.'))
-    # with a playlist link: start that playlist, or carry on with whatever was playing
-    $m.Fresh = [System.Windows.Forms.RadioButton]::new(); $m.Fresh.Text = 'Start this playlist'; $m.Fresh.AutoSize = $true
-    $m.Resume = [System.Windows.Forms.RadioButton]::new(); $m.Resume.Text = 'Carry on with whatever I played last (open the link only if nothing is open)'; $m.Resume.AutoSize = $true
-    $m.Fresh.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, 0); $m.Resume.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, 0)
-    if ([string]$script:S.FocusMusicStart -eq 'resume') { $m.Resume.Checked = $true } else { $m.Fresh.Checked = $true }
-    $startBox = [System.Windows.Forms.FlowLayoutPanel]::new(); $startBox.AutoSize = $true; $startBox.FlowDirection = 'TopDown'; $startBox.WrapContents = $false
-    $startBox.Margin = [System.Windows.Forms.Padding]::new(0)
-    $startBox.Controls.AddRange(@($m.Fresh, $m.Resume))
-    $t.Controls.Add($startBox)
-    $t.Controls.Add((& $hint 'The playlist starts from the top (a folder gets a fresh shuffle) at your first focus session of the day. After breaks it carries on from where it got to.'))
-    $m.StartHint = $t.Controls[$t.Controls.Count - 1]
-    $syncStart = {
-        $mc = $script:MusicCtl
-        $on = (Test-SpecificMusic $mc.Target.Text) -or (Test-MusicFolder $mc.Target.Text)
-        $mc.Fresh.Enabled = $on; $mc.Resume.Enabled = $on; $mc.StartHint.Enabled = $on
-        $own = Test-MusicFolder $mc.Target.Text
-        $mc.Vol.Enabled = $own; $mc.VolPct.Enabled = $own
-    }
-    # music volume: separate from Tinop's own sounds
-    $t.Controls.Add((& $head 'Music volume'))
-    $vr = [System.Windows.Forms.FlowLayoutPanel]::new(); $vr.AutoSize = $true; $vr.WrapContents = $false; $vr.Margin = [System.Windows.Forms.Padding]::new(0)
+    # everything below greys out while focus music is off
+    $m.Body = [System.Windows.Forms.TableLayoutPanel]::new(); $m.Body.AutoSize = $true; $m.Body.AutoSizeMode = 'GrowAndShrink'; $m.Body.ColumnCount = 1
+    $m.Body.Margin = [System.Windows.Forms.Padding]::new(0)
+    $b = $m.Body
+    $kind = Get-MusicKind ([string]$script:S.FocusMusic)
+    $b.Controls.Add((& $head 'What to play'))
+
+    # 1. music on this PC - Tinop plays it itself
+    $m.KLocal = [System.Windows.Forms.RadioButton]::new(); $m.KLocal.Text = 'Music on this PC'; $m.KLocal.AutoSize = $true; $m.KLocal.Checked = ($kind -eq 'local')
+    $b.Controls.Add($m.KLocal)
+    $m.LocalRow = & $flow; [void](& $indent $m.LocalRow)
+    $m.Local = [System.Windows.Forms.TextBox]::new(); $m.Local.Width = Px 290; $m.Local.Margin = [System.Windows.Forms.Padding]::new(0, (Px 2), (Px 6), 0)
+    if ($kind -eq 'local') { $m.Local.Text = [string]$script:S.FocusMusic }
+    $m.Folder = [System.Windows.Forms.Button]::new(); $m.Folder.Text = 'Folder...'; $m.Folder.AutoSize = $true; $m.Folder.Margin = [System.Windows.Forms.Padding]::new(0)
+    $m.File = [System.Windows.Forms.Button]::new(); $m.File.Text = 'File...'; $m.File.AutoSize = $true; $m.File.Margin = [System.Windows.Forms.Padding]::new((Px 4), 0, 0, 0)
+    $m.LocalRow.Controls.AddRange(@($m.Local, $m.Folder, $m.File))
+    $b.Controls.Add($m.LocalRow)
+    $b.Controls.Add((& $indent (& $hint 'A folder (shuffled, subfolders too), a song or a playlist file. Tinop plays it itself.') 2 0))
+    $m.VolRow = & $flow; [void](& $indent $m.VolRow 0 6)
+    $vl = [System.Windows.Forms.Label]::new(); $vl.Text = 'Volume'; $vl.AutoSize = $true; $vl.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), (Px 4), 0)
     $m.Vol = [System.Windows.Forms.TrackBar]::new()
     $m.Vol.Minimum = 0; $m.Vol.Maximum = 100; $m.Vol.TickFrequency = 10; $m.Vol.SmallChange = 5; $m.Vol.LargeChange = 10
-    $m.Vol.Value = [Math]::Max(0, [Math]::Min(100, [int]$script:S.FocusMusicVolume)); $m.Vol.Width = Px 220
+    $m.Vol.Value = [Math]::Max(0, [Math]::Min(100, [int]$script:S.FocusMusicVolume)); $m.Vol.Width = Px 200
     $m.VolPct = [System.Windows.Forms.Label]::new(); $m.VolPct.AutoSize = $true; $m.VolPct.Text = '{0}%' -f $m.Vol.Value
     $m.VolPct.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 8), 0, 0)
-    $vr.Controls.AddRange(@($m.Vol, $m.VolPct))
-    $t.Controls.Add($vr)
-    $t.Controls.Add((& $hint "For music Tinop plays itself (a folder, song or playlist file from your PC) - you hear the change straight away. Spotify and YouTube keep their own volume. Tinop's alert sounds have their own volume in Settings."))
-    $m.Vol.add_ValueChanged({
-        $mc = $script:MusicCtl; $mc.VolPct.Text = '{0}%' -f $mc.Vol.Value
-        Set-FolderMusicVolume $mc.Vol.Value   # hear it while sliding
-    })
-    $t.Controls.Add((& $head 'When'))
+    $m.VolRow.Controls.AddRange(@($vl, $m.Vol, $m.VolPct))
+    $b.Controls.Add($m.VolRow)
+
+    # 2. a playlist link - opened in its app or the browser
+    $m.KLink = [System.Windows.Forms.RadioButton]::new(); $m.KLink.Text = 'A playlist link (YouTube Music, YouTube, Spotify...)'; $m.KLink.AutoSize = $true
+    $m.KLink.Checked = ($kind -eq 'link'); $m.KLink.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, 0)
+    $b.Controls.Add($m.KLink)
+    $m.Link = [System.Windows.Forms.TextBox]::new(); $m.Link.Width = Px 420; [void](& $indent $m.Link 2 0)
+    if ($kind -eq 'link') { $m.Link.Text = [string]$script:S.FocusMusic }
+    $b.Controls.Add($m.Link)
+    $m.LinkHint = & $indent (& $hint '') 2 4
+    $b.Controls.Add($m.LinkHint)
+
+    # 3. whatever you played last
+    $m.KLast = [System.Windows.Forms.RadioButton]::new(); $m.KLast.Text = 'Whatever I played last'; $m.KLast.AutoSize = $true
+    $m.KLast.Checked = ($kind -eq 'last'); $m.KLast.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, 0)
+    $b.Controls.Add($m.KLast)
+    $b.Controls.Add((& $indent (& $hint 'Presses play on whatever you last listened to, in any app.') 2 4))
+
+    # start fresh or carry on (only for a folder or a link)
+    $m.StartHead = & $head 'Each day'
+    $b.Controls.Add($m.StartHead)
+    $m.Fresh = [System.Windows.Forms.RadioButton]::new(); $m.Fresh.AutoSize = $true
+    $m.Fresh.Text = 'Start from the top each day (a folder gets a new shuffle), then carry on after breaks'
+    $m.Resume = [System.Windows.Forms.RadioButton]::new(); $m.Resume.Text = 'Always carry on where it left off'; $m.Resume.AutoSize = $true
+    if ([string]$script:S.FocusMusicStart -eq 'resume') { $m.Resume.Checked = $true } else { $m.Fresh.Checked = $true }
+    $m.StartBox = [System.Windows.Forms.FlowLayoutPanel]::new(); $m.StartBox.AutoSize = $true; $m.StartBox.FlowDirection = 'TopDown'; $m.StartBox.WrapContents = $false
+    $m.StartBox.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 6))
+    $m.StartBox.Controls.AddRange(@($m.Fresh, $m.Resume))
+    $b.Controls.Add($m.StartBox)
+
+    $b.Controls.Add((& $head 'When'))
     $m.When = [System.Windows.Forms.ComboBox]::new(); $m.When.DropDownStyle = 'DropDownList'; $m.When.Width = Px 330
     foreach ($k in $script:MusicWhen.Keys) { [void]$m.When.Items.Add($script:MusicWhen[$k]) }
     $m.When.SelectedIndex = [Math]::Max(0, @($script:MusicWhen.Keys).IndexOf([string]$script:S.FocusMusicWhen))
-    $t.Controls.Add($m.When)
-    $t.Controls.Add((& $hint 'Starting work means Tinop starting with Windows, turning back on, or you coming back to the PC after being away. Music that is already playing is left alone, and breaks still pause it if that is on in Settings.'))
+    $b.Controls.Add($m.When)
+    $b.Controls.Add((& $hint 'Starting work: Tinop starting, turning back on, or you coming back after being away. Music that is already playing is left alone.'))
+    $t.Controls.Add($b)
+
     $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.WrapContents = $false; $btns.Dock = 'Fill'
     $btns.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), 0, 0)
     $m.Try = [System.Windows.Forms.Button]::new(); $m.Try.Text = 'Try it now'; $m.Try.AutoSize = $true; $m.Try.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 60), 0)
-    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Save'; $ok.AutoSize = $true; $ok.DialogResult = 'OK'
+    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Save'; $ok.AutoSize = $true
     $cancel = [System.Windows.Forms.Button]::new(); $cancel.Text = 'Cancel'; $cancel.AutoSize = $true; $cancel.DialogResult = 'Cancel'
     $btns.Controls.AddRange(@($m.Try, $ok, $cancel))
     $t.Controls.Add($btns)
     $f.Controls.Add($t); $f.AcceptButton = $ok; $f.CancelButton = $cancel
     $script:MusicCtl = $m
-    & $syncStart
-    $script:SyncMusicStart = $syncStart
-    $m.Target.add_TextChanged({ & $script:SyncMusicStart })
+
+    # what's chosen, as the one setting it's saved in
+    $m.GetTarget = {
+        $mc = $script:MusicCtl
+        if ($mc.KLocal.Checked) { $mc.Local.Text.Trim().Trim('"') } elseif ($mc.KLink.Checked) { $mc.Link.Text.Trim().Trim('"') } else { '' }
+    }
+    # show only what applies to the choice
+    $sync = {
+        $mc = $script:MusicCtl
+        # (only the things you can click grey out; the explanations stay as they are, so they don't turn darker)
+        $on = $mc.On.Checked; $mc.MusicOff = -not $on
+        foreach ($c in @($mc.KLocal, $mc.KLink, $mc.KLast, $mc.StartBox, $mc.When)) { $c.Enabled = $on }
+        $mc.LocalRow.Enabled = $on -and $mc.KLocal.Checked; $mc.VolRow.Enabled = $on -and $mc.KLocal.Checked
+        $mc.Link.Enabled = $on -and $mc.KLink.Checked
+        $mc.LinkHint.Text = Get-MusicLinkHint $mc.Link.Text
+        $both = -not $mc.KLast.Checked
+        $mc.StartHead.Visible = $both; $mc.StartBox.Visible = $both
+    }
+    $script:SyncMusic = $sync
+    & $sync
+    foreach ($c in @($m.On, $m.KLocal, $m.KLink, $m.KLast)) { $c.add_CheckedChanged({ & $script:SyncMusic }) }
+    $m.Link.add_TextChanged({ & $script:SyncMusic })
+    $m.Vol.add_ValueChanged({
+        $mc = $script:MusicCtl; $mc.VolPct.Text = '{0}%' -f $mc.Vol.Value
+        Set-FolderMusicVolume $mc.Vol.Value   # hear it while sliding
+    })
     $m.File.add_Click({
         $d = [System.Windows.Forms.OpenFileDialog]::new()
-        $d.Title = 'Pick a song, a playlist or your music app'
-        $d.Filter = 'Music, playlists and apps|*.mp3;*.m4a;*.aac;*.wav;*.flac;*.wma;*.ogg;*.opus;*.m3u;*.m3u8;*.pls;*.wpl;*.zpl;*.exe;*.lnk;*.url|All files|*.*'
-        $d.DereferenceLinks = $false
-        if ($d.ShowDialog() -eq 'OK') { $script:MusicCtl.Target.Text = $d.FileName }
+        $d.Title = 'Pick a song or a playlist file'
+        $d.Filter = 'Music and playlists|*.mp3;*.m4a;*.aac;*.wav;*.flac;*.wma;*.ogg;*.opus;*.m3u;*.m3u8|All files|*.*'
+        if ($d.ShowDialog() -eq 'OK') { $script:MusicCtl.Local.Text = $d.FileName }
         $d.Dispose()
     })
     $m.Folder.add_Click({
         $d = [System.Windows.Forms.FolderBrowserDialog]::new()
         $d.Description = 'Pick a folder of music. Tinop plays the songs in it (and its subfolders), shuffled.'
-        if ($d.ShowDialog() -eq 'OK') { $script:MusicCtl.Target.Text = $d.SelectedPath }
+        if ($d.ShowDialog() -eq 'OK') { $script:MusicCtl.Local.Text = $d.SelectedPath }
         $d.Dispose()
+    })
+    # Save checks the choice is complete first
+    $ok.add_Click({
+        param($s, $e)
+        $mc = $script:MusicCtl; $target = & $mc.GetTarget
+        $problem = $(if (-not $mc.On.Checked) { $null }
+            elseif ($mc.KLocal.Checked -and -not (Test-MusicFolder $target)) { 'Pick a folder of music, a song or a playlist file on this PC (Folder... or File...).' }
+            elseif ($mc.KLink.Checked -and -not $target) { 'Paste a playlist link, or choose another option.' })
+        if ($problem) { [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $problem, 'Tinop'); return }
+        $s.FindForm().DialogResult = [System.Windows.Forms.DialogResult]::OK
     })
     $m.Try.add_Click({
         $mc = $script:MusicCtl
         $old = $script:S.FocusMusicVolume; $script:S.FocusMusicVolume = $mc.Vol.Value   # try it at the volume on the slider
-        try { Request-FocusMusic 'try' $mc.Target.Text $(if ($mc.Resume.Checked) { 'resume' } else { 'playlist' }) } catch { Write-Log "focus music try: $_" }
+        try { Request-FocusMusic 'try' (& $mc.GetTarget) $(if ($mc.Resume.Checked) { 'resume' } else { 'playlist' }) } catch { Write-Log "focus music try: $_" }
         $script:S.FocusMusicVolume = $old
     })
     if ($NoShow) { $script:LastMusicForm = $f; return }
@@ -134,7 +184,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $saved = $r -eq [System.Windows.Forms.DialogResult]::OK
     if ($saved) {
         $script:S.FocusMusicOn = [bool]$m.On.Checked
-        $script:S.FocusMusic = $m.Target.Text.Trim().Trim('"')
+        $script:S.FocusMusic = & $m.GetTarget
         $script:S.FocusMusicWhen = @($script:MusicWhen.Keys)[[Math]::Max(0, $m.When.SelectedIndex)]
         $script:S.FocusMusicStart = $(if ($m.Resume.Checked) { 'resume' } else { 'playlist' })
         $script:S.FocusMusicVolume = [int]$m.Vol.Value

@@ -326,6 +326,29 @@ function Step-FocusMusic {
     $wait = $(if ($kw -eq 'spotify') { 6 } else { 3 })
     if ($pick -and $m.Tries -ge $wait) { $m.Presses++; Wait-MediaOp $pick.TryPlayAsync() }
 }
+# Which of the three choices in the Focus music window a saved setting is: 'local', 'link' or 'last'.
+function Get-MusicKind([string]$target) {
+    $t = $target.Trim().Trim('"')
+    if (-not $t) { return 'last' }
+    if ($t -match '^[a-z]:[\\/]' -or $t.StartsWith('\\')) { return 'local' }   # a path on this PC (even if it's missing right now)
+    'link'
+}
+# What will honestly happen with this link, in one line, for the Focus music window.
+function Get-MusicLinkHint([string]$link) {
+    $t = $link.Trim().Trim('"')
+    if (-not $t) { return 'Paste a playlist link: in the app or website, Share > Copy link.' }
+    if ($t -match '^https?://music\.youtube\.com/') {
+        if (Find-YtMusicApp) { return 'Opens in your YouTube Music app and starts playing by itself.' }
+        return 'Opens YouTube Music in your browser; it usually starts by itself.'
+    }
+    if ($t -match '^https?://(www\.|m\.)?(youtube\.com|youtu\.be)/') { return 'Opens in your browser; YouTube usually starts by itself.' }
+    if ($t -match '^spotify:' -or $t -match '^(https?://)?open\.spotify\.com/') {
+        if (Test-LinkApp 'spotify') { return 'Opens in the Spotify app and asks it to start the playlist.' }
+        return "Opens Spotify in your browser - it won't start by itself, so you'll need to press play there."
+    }
+    if ($t -match '^https?://') { return "Opens it in your browser. It may not start by itself; if not, press play there once." }
+    "Opens it. If it doesn't start by itself, press play there once."
+}
 function Get-MusicSummary {
     if (-not $script:S.FocusMusicOn) { return 'Off' }
     $t = ([string]$script:S.FocusMusic).Trim().Trim('"')
