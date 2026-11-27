@@ -1,0 +1,63 @@
+# Tinop brand book
+
+Tinop is a small Windows app that reminds people to stand up and move. It lives by the clock in the tray, stays quiet while you work, and when it is time it takes the whole screen for a minute or two, then gets out of the way. The brand should feel the same: **calm, kind and a little playful, never nagging**.
+
+Tagline: **Reminds you to stand up and move.** Use it under the name wherever the name stands alone (covers, GitHub, the setup, the website).
+Signature line: **"Time ketch, Tinop!"** (time's up, in the playful pidgin of its maker). Use it **only as the break screen's headline**, so it stays special; not on GitHub, the setup or notes. Keep it exactly as written, with the capital T and the comma.
+
+## The idea
+
+The mark is a **T drawn as an arrow pointing up**: a chevron for the head, a dot, and a short stem. Read it as "stand up". Everything else follows from that: warm gold on deep navy, rounded shapes, and motion that rises (the mark hops: head, then dot, then stem).
+
+## Logo
+
+- Use `tinop-mark.svg` (Logos). The mark ALWAYS sits on its rounded navy tile (`tile-navy` to `tile-plum`); never place the gold shapes straight onto a page.
+- Keep clear space of a quarter of the tile's width on every side.
+- Smallest size: 16px (the tray icon). Below 32px drop the glow (the app does this automatically).
+- The tile's corner is `radius-tile` at 64px, a quarter of the side: scale the radius with the tile.
+- Do not recolour, outline, rotate, stretch, add shadows, or put the mark on a photo.
+- Three states, and only these: **on** (gold, `gold-sun` to `gold-amber`), **break soon** (`signal-coral` to `signal-red`, when the next break is under 5 minutes away), **paused** (`paused-light` to `paused-dark`, when Tinop is off or outside active hours). The tile stays navy in every state.
+- Lockup: the tile, then the word **Tinop** in Poppins SemiBold, cap height about half the tile, gap of a quarter tile. Write it "Tinop": capital T, never "TINOP" or "tinop".
+- For app stores and installers use `tinop-app-icon-256.png`.
+
+## Colour
+
+- **Dark is home.** The app is dark: grounds are `surface-0` (screens) and `surface-1` (panels), text is `ink`, secondary text `ink-soft`, hints and captions `ink-muted`. The light theme exists for documents, the website and GitHub; keep the same roles.
+- **Gold belongs to the mark.** Use `gold-sun` and `gold-amber` for the logo, brand blocks and focus rings, not for buttons, text or charts. Data uses `amber-deep`.
+- **One action colour.** `action` (green) marks the single main thing to do: "Stand up now", "Keep going". Text on it is always `on-action` (dark, 8.3:1); never white (2.2:1). The app does this from 1.0.1.
+- **Break accents rotate** (a deliberate choice: fresh breaks are harder to tune out). Each break picks one of `break-green`, `break-blue`, `break-amber`, `break-purple`, `break-pink`, `break-cyan` for its kicker, ring and glow, so breaks don't blur together. Only on `surface-0` dark. Never use them elsewhere.
+- **Warnings say it in words.** `signal-text` for warnings, always with words ("Break waiting - your mic or camera is in use"). Colour is never the only signal; a status needs a word.
+- Contrast: body text at least 4.5:1 on its ground in both themes; every text token's note says which grounds it is for. Focus rings: `gold-sun` on dark grounds, `tile-navy` on light, 2px, solid.
+
+## Type
+
+- One family: **Poppins**. Tinop carries its own copy (the `fonts` folder, under the SIL Open Font Licence) and loads it for itself, so it looks the same on every PC without installing anything; Segoe UI is only the fallback. On the web, load Poppins from Google Fonts. Weights: 400 for reading, **600 (SemiBold) for anything bold**: it is softer than 700 and is what Tinop uses everywhere.
+- Break screen: `clock` for the countdown, `title` for the headline, `activity` for what to do, `kicker` for the small label above, `status` for lines under the ring.
+- Panels: `panel-title`, `stat` for big numbers, `note-title`, `body`, `caption`, `small`.
+- Sentence case for everything except the `kicker`, which is small capitals with 0.08em tracking ("STAND-UP BREAK", "LONGER BREAK - 10 MIN", "HEALTH TIP").
+- Numbers: digits, a colon for time ("1:42", "Stand-up in 0:42"), "min" for minutes ("Next stand-up in 13 min"), tabular figures where they count down.
+
+## Shape, space and depth
+
+- Rounded, never sharp: panels `radius-window`, buttons `radius-button`, tiles and tip boxes `radius-tile`, chart bars `radius-bar` on the top only, pills `radius-pill`.
+- Flat: no drop shadows on panels or buttons. Depth comes from surface steps (`surface-0` under `surface-1` under `surface-2`) and from glow, which belongs only to the mark and the break ring.
+- Spacing steps: `space-1` to `space-8`. Panels pad `space-5`; the corner note pads `space-4` and sits `space-4` from the screen edge, bottom-right, above the taskbar.
+- Panels are about 380px wide. The break screen centres everything in one column.
+
+## Motion
+
+- Ease out (cubic). Things arrive quickly and settle: panels slide up 40px and fade in over 340ms; the break screen fades in over 450ms.
+- The mark **hops** when it arrives: head, then dot, then stem, 6px up and back, staggered by about 90-160ms. On the break screen it repeats every 4.5s.
+- Breathing: the glow behind the ring grows for 4 seconds and shrinks for 4 ("BREATHE IN", "BREATHE OUT").
+- Celebrate once: confetti and a drawn check when a break is done, nothing more.
+- Motion that never stops must stop when its window closes. Keep everything still for people who ask for reduced motion.
+
+## Iconography
+
+- There is no icon set. The mark carries identity; words carry meaning. Use plain text buttons ("Snooze 5 min (2 left)", "Skip this break").
+- The only glyph is the close cross (U+2715) on flyouts.
+- No emoji in the product.
+
+## Components
+
+Button, Corner note, Heads-up, Break screen, Your week and the logo states have guidelines and live previews in the online design system (link in README.md).
