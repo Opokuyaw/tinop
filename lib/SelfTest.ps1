@@ -1,0 +1,267 @@
+﻿# Tinop - SelfTest.ps1
+# Checks run by "Tinop.ps1 -SmokeTest": the timer, breaks, routines, music, calls, stats and windows, all without
+# showing anything (Headless). Ends with SMOKE OK. Uses a throwaway data folder, never your real settings.
+
+function Assert($cond, [string]$what) { if (-not $cond) { throw "FAILED: $what" } }
+function Step-Tick([int]$n = 1) { for ($i = 0; $i -lt $n; $i++) { $script:LastTick = [DateTime]::UtcNow.AddSeconds(-1); Invoke-Tick } }
+$script:S.Sound = $false
+Build-Tray
+$script:S.IntervalMinutes = 1; $script:S.WarnSeconds = 30; $script:S.BreakMinutes = 1; $script:S.MaxSnoozes = 2
+Reset-Cycle
+
+Step-Tick 25;  Assert ($script:Phase -eq 'Sitting') 'still sitting after 25s'
+Step-Tick 10;  Assert ($script:Phase -eq 'Warning') 'heads-up shows 30s before'
+Invoke-Snooze; Assert ($script:Phase -eq 'Sitting' -and $script:SnoozesUsed -eq 1) 'snooze from heads-up'
+Assert ([Math]::Abs((Get-Remaining) - 300) -lt 2) 'snooze adds 5 minutes'
+
+$script:FakeIdle = 9999; Step-Tick
+Assert ($script:SatSeconds -eq 0 -and $script:SnoozesUsed -eq 0) 'being away resets the timer'
+$script:FakeIdle = 0
+
+Step-Tick 61;  Assert ($script:Phase -eq 'Break') 'break starts when time is up'
+Step-Tick 5;   Assert ($script:BreakLeft -eq 60) 'break timer paused while typing'
+$script:FakeIdle = 10
+Step-Tick 30;  Assert ([Math]::Abs($script:BreakLeft - 30) -lt 1) 'break timer runs while away'
+$script:FakeIdle = 0
+Invoke-Snooze; Assert ($script:Phase -eq 'Sitting' -and $script:SnoozesUsed -eq 1) 'snooze from break screen'
+Start-Break;   $script:FakeIdle = 10
+Step-Tick 61;  Assert ($null -ne $script:BreakDoneAt) 'break completes'
+$script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Assert ($script:Phase -eq 'Sitting' -and $script:SatSeconds -eq 0) 'back to sitting after break'
+Assert ((Get-TodayStats).Done -eq 1 -and (Get-TodayStats).Snoozed -eq 2) 'stats recorded'
+Assert ((Get-TodayStats).Moved -eq 1) 'minutes moving are counted (a 1-minute break)'
+Assert ((Read-Stats)[(Get-Date).ToString('yyyy-MM-dd')].Moved -eq 1) 'minutes moving are saved'
+
+# "Your week": made-up history, including days from before minutes were counted
+$keep = $script:Stats
+$script:Stats = @{}
+$td = (Get-Date).Date
+$fake = @{ 0 = @(4, 1, 0, 9.5); 1 = @(6, 0, 2, $null); 2 = @(0, 0, 0, $null); 3 = @(3, 2, 1, $null); 8 = @(2, 0, 0, $null); 10 = @(3, 1, 0, $null); 20 = @(9, 0, 0, $null) }
+foreach ($ago in $fake.Keys) { $v = $fake[$ago]; $script:Stats[$td.AddDays(-$ago).ToString('yyyy-MM-dd')] = @{ Done = $v[0]; Skipped = $v[1]; Snoozed = $v[2]; Moved = $v[3] } }
+$wk = Get-WeekSummary
+Assert ($wk.Days.Count -eq 7 -and $wk.Days[6].Date -eq $td -and $wk.Days[0].Date -eq $td.AddDays(-6)) 'the week runs from 6 days ago to today'
+Assert ($wk.Done -eq 13 -and $wk.Skipped -eq 3 -and $wk.Snoozed -eq 3) 'week totals'
+Assert ($wk.PrevDone -eq 5) 'the week before (20 days ago does not count)'
+Assert ($wk.Moved -eq 9.5 -and $wk.MovedPartial) 'minutes moving only adds days that were counted, and says so'
+Assert ($wk.Best.Done -eq 6 -and $wk.Best.Date -eq $td.AddDays(-1)) 'best day'
+Assert ($wk.Streak -eq 2) 'streak (stops at the day with no breaks)'
+Assert ((Format-WeekCompare 13 5) -eq '8 more than the week before' -and (Format-WeekCompare 2 5) -eq '3 fewer than the week before' -and
+    (Format-WeekCompare 3 0) -eq 'none the week before' -and (Format-WeekCompare 4 4) -eq 'same as the week before') 'comparing with the week before'
+Assert ((Format-Minutes 9.5) -eq '10' -and (Format-Minutes 75) -eq '1h 15') 'minutes are shown simply'
+Add-MovedMinutes 2; Assert ($script:Stats[$td.AddDays(-0).ToString('yyyy-MM-dd')].Moved -eq 11.5) 'adding minutes to today'
+$script:Stats[$td.ToString('yyyy-MM-dd')].Moved = $null; Add-MovedMinutes 3
+Assert ($script:Stats[$td.ToString('yyyy-MM-dd')].Moved -eq 3) 'a day from before counting starts counting from 0'
+Show-Week -NoShow
+Assert ($script:WeekForm -and $script:WeekData.Done -eq 13) 'the Your week window builds'
+$bmp = [System.Drawing.Bitmap]::new(380, 140); $gr = [System.Drawing.Graphics]::FromImage($bmp); Draw-WeekChart $gr 380 140; $gr.Dispose(); $bmp.Dispose()
+$script:WeekForm.Dispose(); $script:WeekForm = $null
+$script:Stats = @{}; $wk = Get-WeekSummary
+Assert ($wk.Done -eq 0 -and -not $wk.Best -and (Format-WeekCompare 0 0) -eq 'nothing yet this week') 'an empty week'
+$script:Stats = $keep; Save-Stats
+Assert ((Get-Streak) -eq 1) 'streak'
+
+# a longer break every few stand-ups
+$script:S.LongBreakOn = $true; $script:S.LongBreakEvery = 3; $script:S.LongBreakMinutes = 2
+Assert ($script:SessionsSinceLong -eq 1) 'one session counted after the first break'
+Assert (-not (Test-LongBreakDue)) 'no longer break yet'
+$script:FakeIdle = 0; Step-Tick 61
+Assert ($script:Phase -eq 'Break' -and -not $script:BreakIsLong -and $script:BreakTotal -eq 60) 'second break is a normal one'
+$script:FakeIdle = 10; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Assert ($script:SessionsSinceLong -eq 2 -and (Test-LongBreakDue)) 'third break will be longer'
+Assert ((Get-StatusText) -like '*(a longer one)') 'tray says the next break is longer'
+$script:FakeIdle = 0; Step-Tick 35
+Assert ($script:Phase -eq 'Warning' -and $script:WarnTitle.Text -like 'Longer break in*') 'heads-up says a longer break is coming'
+Step-Tick 30
+Assert ($script:Phase -eq 'Break' -and $script:BreakIsLong -and $script:BreakTotal -eq 120) 'longer break uses its own length'
+Invoke-Skip
+Assert (Test-LongBreakDue) 'a skipped longer break stays due'
+Step-Tick 61; Assert ($script:BreakIsLong) 'next break is the longer one again'
+$script:FakeIdle = 10; Step-Tick 121; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Assert ($script:SessionsSinceLong -eq 0 -and -not (Test-LongBreakDue)) 'count starts again after a longer break'
+$script:S.LongBreakMinutes = 10; $script:SessionsSinceLong = 2
+$script:FakeIdle = 400; Step-Tick; Assert ($script:SessionsSinceLong -eq 2) 'a short time away does not count as a longer break'
+$script:FakeIdle = 700; Step-Tick; Assert ($script:SessionsSinceLong -eq 0) 'being away that long counts as a longer break'
+$script:S.LongBreakOn = $false; $script:SessionsSinceLong = 5
+Assert (-not (Test-LongBreakDue)) 'longer breaks can be turned off'
+$script:S.LongBreakOn = $true; $script:S.LongBreakEvery = 4; $script:SessionsSinceLong = 0; $script:FakeIdle = 0
+Reset-Cycle
+
+# on a call, presenting or full screen: the break and its heads-up wait
+Assert ($script:S.HoldWhenBusy) 'waiting during calls is on by default'
+$script:Phase = 'Sitting'; Reset-Cycle; $script:FakeIdle = 0
+Step-Tick 25; $script:FakeBusy = 'call:Teams'
+Step-Tick 10; Assert ($script:Phase -eq 'Sitting' -and $script:HeldFor -eq 'call:Teams') 'no heads-up during a call'
+Assert ((Get-StatusText) -eq 'Break waiting - your mic or camera is in use (Teams)') 'the tray says why the break is waiting'
+Step-Tick 600; Assert ($script:Phase -eq 'Sitting') 'no break during a long call'
+$script:FakeIdle = 9999; $sat = $script:SatSeconds; Step-Tick 5
+Assert ($script:SatSeconds -gt $sat) 'sitting quietly in a call does not count as being away'
+$script:FakeIdle = 0; $script:FakeBusy = ''
+Step-Tick; Assert ($script:Phase -eq 'Warning' -and -not $script:HeldFor) 'call over: the heads-up comes first'
+Step-Tick 31; Assert ($script:Phase -eq 'Break') 'then the break'
+Invoke-Skip
+$script:FakeBusy = 'present'; Step-Tick 61; Assert ($script:Phase -eq 'Sitting' -and (Get-StatusText) -eq "Break waiting - you're presenting") 'presenting holds the break'
+$script:FakeBusy = 'fullscreen'; Assert ((Get-StatusText) -eq "Break waiting - you're presenting") 'status updates on the next tick'
+Step-Tick; Assert ((Get-StatusText) -eq 'Break waiting - a full-screen app is open') 'a full-screen app holds the break'
+$script:S.HoldWhenBusy = $false; Step-Tick 35
+Assert ($script:Phase -eq 'Break') 'with the option off, breaks come anyway'
+Invoke-Skip
+$script:FakeBusy = ''; $script:S.HoldWhenBusy = $true; $script:SessionsSinceLong = 0
+Reset-Cycle
+
+$script:S.ActiveHoursOn = $true
+$script:S.ActiveStart = (Get-Date).AddHours(1).ToString('HH:mm'); $script:S.ActiveEnd = (Get-Date).AddHours(2).ToString('HH:mm')
+Assert (-not (Test-ActiveHours)) 'outside active hours'
+$script:S.ActiveStart = (Get-Date).AddHours(-1).ToString('HH:mm'); $script:S.ActiveEnd = (Get-Date).AddHours(1).ToString('HH:mm')
+Assert (Test-ActiveHours) 'inside active hours'
+$script:S.ActiveHoursOn = $false
+
+# turning off until a set time
+$script:Phase = 'Sitting'
+Set-PauseUntil ((Get-Date).AddMinutes(30))
+Assert ($script:PausedUntil -and $script:LastToast -like 'Tinop is off until*') 'turned off until a time'
+Assert ((Get-StatusText) -like 'Off until*') 'status says off until'
+Step-Tick; Assert (-not $script:PauseWarned) 'no reminder yet'
+$script:PausedUntil = (Get-Date).AddSeconds(45); Step-Tick
+Assert ($script:PauseWarned -and $script:LastToast -like '*back on in 1 minute*') 'reminded a minute before'
+$script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick
+Assert ((-not $script:PausedUntil) -and $script:LastToast -eq 'Tinop is back on') 'turned back on at the set time'
+$m = Get-TomorrowMorning; Assert ($m -gt (Get-Date) -and $m -lt (Get-Date).AddHours(25)) 'tomorrow morning is in the next day'
+Assert (Test-Path (Join-Path $SoundDir 'chime4.wav')) 'sound effects generated'
+Assert (Test-Path (Join-Path $SoundDir 'heart.wav')) 'countdown sounds generated'
+Suspend-Media; Resume-Media
+Assert ($script:PausedMedia.Count -eq 0) 'media pause/resume is safe when nothing was paused'
+Assert ($script:S.PauseMedia -and $script:S.ResumeMedia) 'pausing and resuming media is on by default'
+foreach ($style in $script:TickStyles.Keys) { Play-Tick $style }   # every countdown sound choice works
+
+# health tips: one halfway between breaks, and no repeats until every tip has been shown
+$script:S.IntervalMinutes = 4; $script:S.WarnSeconds = 30; $script:S.TipsOn = $true; $script:FakeIdle = 0; $script:LastToast = ''
+Reset-Cycle
+Step-Tick 118; Assert ($script:LastToast -ne 'Health tip') 'no tip before halfway'
+Step-Tick 4;   Assert ($script:LastToast -eq 'Health tip') 'tip shown halfway between breaks'
+$script:LastToast = ''; Step-Tick 3; Assert ($script:LastToast -ne 'Health tip') 'only one tip per break cycle'
+$script:TipBag.Clear(); $seen = @{}
+for ($i = 0; $i -lt $script:Tips.Count; $i++) { $seen[(Get-NextTip)] = 1 }
+Assert ($seen.Count -eq $script:Tips.Count) 'tips do not repeat until all have been shown'
+
+# routines: ready-made rhythms, and anything else counts as Custom
+$script:Phase = 'Sitting'
+foreach ($rk in $script:Routines.Keys) { $script:S.IntervalMinutes = 1; Set-Routine $rk; Assert ((Get-CurrentRoutine) -eq $rk) "routine $rk applies and is recognised" }
+Set-Routine 'pomodoro'
+Assert ($script:S.IntervalMinutes -eq 25 -and $script:S.BreakMinutes -eq 5 -and $script:S.LongBreakEvery -eq 4 -and $script:S.LongBreakMinutes -eq 15) 'pomodoro numbers'
+Assert ($script:TargetSeconds -eq 1500 -and $script:LastToast -eq 'Routine: Pomodoro') 'switching routine updates the timer and says so'
+$script:S.IntervalMinutes = 33; Assert ((Get-CurrentRoutine) -eq 'custom') 'changed numbers count as Custom'
+$script:S.IntervalMinutes = 25; $script:S.LongBreakOn = $false; Assert ((Get-CurrentRoutine) -eq 'custom') 'no longer breaks counts as Custom'
+# your own routines: save, use, keep after a restart, delete
+Assert (-not (Save-MyRoutine 'Exam week' 40 5 $true 3 15)) 'save your own routine'
+Assert ((Get-AllRoutines).Contains('my:Exam week')) 'your routine is listed'
+Set-Routine 'my:Exam week'
+Assert ($script:S.IntervalMinutes -eq 40 -and $script:S.LongBreakMinutes -eq 15 -and (Get-CurrentRoutine) -eq 'my:Exam week') 'switch to your routine'
+Assert ((Save-MyRoutine 'Pomodoro' 41 5 $true 3 15) -like '*own routines*') 'cannot reuse a built-in name'
+Assert ((Save-MyRoutine 'Copy' 30 2 $true 4 10) -like '*already*Balanced*') 'no duplicates of an existing routine'
+Assert (-not (Save-MyRoutine 'No long ones' 35 3 $false 4 10)) 'save a routine without longer breaks'
+Assert ((Get-RoutineKey 35 3 $false 9 9) -eq 'my:No long ones') 'without longer breaks, those two numbers do not matter'
+$s2 = Read-Settings
+Assert (@($s2.MyRoutines).Count -eq 2 -and @($s2.MyRoutines)[0].Name -eq 'Exam week') 'your routines are kept in settings.json'
+Remove-MyRoutine 'No long ones'
+$s2 = Read-Settings
+Assert (@($s2.MyRoutines).Count -eq 1 -and @($s2.MyRoutines)[0].Interval -eq 40) 'a single saved routine survives a restart'
+Update-RoutineMenu
+Assert (@($script:MiRoutine.DropDownItems | Where-Object { $_.Tag -eq 'my:Exam week' -and $_.Checked }).Count -eq 1) 'tray menu lists and ticks your routine'
+Remove-MyRoutine 'Exam week'
+Assert ((Get-MyRoutines).Count -eq 0) 'delete your routine'
+
+# focus music: starts when you start work and after breaks, as you choose
+Assert (-not $script:S.FocusMusicOn -and $script:S.FocusMusicWhen -eq 'every') 'focus music is off by default'
+$script:S.IntervalMinutes = 1; $script:S.WarnSeconds = 30; $script:S.BreakMinutes = 1; $script:S.LongBreakOn = $false
+$script:Phase = 'Sitting'; Reset-Cycle; $script:MusicRequests.Clear()
+$script:FakeIdle = 0; $script:MusicArmed = $true; Step-Tick
+Assert ($script:MusicRequests.Count -eq 0) 'no music while focus music is off'
+$script:S.FocusMusicOn = $true
+$script:FakeIdle = 9999; Step-Tick; Assert ($script:MusicRequests.Count -eq 0) 'no music while you are away'
+$script:FakeIdle = 0; Step-Tick; Assert ((@($script:MusicRequests) -join ',') -eq 'start') 'music starts when you come back to work'
+Step-Tick 3; Assert ($script:MusicRequests.Count -eq 1) 'only once per focus session'
+Start-Break; $script:FakeIdle = 10; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Assert ($script:Phase -eq 'Sitting' -and (@($script:MusicRequests) -join ',') -eq 'start,break') 'music starts again after a break'
+$script:S.FocusMusicWhen = 'start'; $script:MusicRequests.Clear()
+Start-Break; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Assert ($script:MusicRequests.Count -eq 0) "'only when I start work' leaves breaks alone"
+$script:S.FocusMusicWhen = 'manual'; $script:FakeIdle = 9999; Step-Tick; $script:FakeIdle = 0; Step-Tick
+Assert ($script:MusicRequests.Count -eq 0) "'only when I ask' never starts by itself"
+$script:S.FocusMusic = 'D:\Some music'
+Request-FocusMusic 'manual'; Assert ($script:MusicRequests.Count -eq 1) 'Play now always works'
+Assert ($script:LastMusicTarget -eq 'D:\Some music') 'Tinop plays the music you chose (not just whatever played last)'
+Request-FocusMusic 'try' ''; Assert ($script:LastMusicTarget -eq '') 'Try it now with an empty box means carry on with the last music'
+$script:S.FocusMusic = ''; $script:MusicRequests.Clear(); Request-FocusMusic 'manual'
+$script:S.FocusMusicWhen = 'every'; Set-PauseUntil ((Get-Date).AddMinutes(30)); $script:MusicRequests.Clear()
+Request-FocusMusic 'break'; Assert ($script:MusicRequests.Count -eq 0) 'no focus music while Tinop is turned off'
+Clear-Pause
+Assert ((Get-MusicKeyword 'https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS?si=1') -eq 'spotify') 'Spotify link is matched to the Spotify app'
+Assert ((Get-MusicKeyword 'spotify:playlist:37i9dQZF1DX8Uebhn9wzrS') -eq 'spotify') 'Spotify app link'
+Assert ((Get-MusicKeyword 'https://www.youtube.com/watch?v=jfKfPfyJRdk') -eq '') 'a web link opens fresh'
+Assert ((Get-MusicKeyword 'C:\Program Files\AIMP\AIMP.exe') -eq 'AIMP') 'a music app is matched by its name'
+Assert ((Get-MusicKeyword 'D:\Music\rain.mp3') -eq '') 'a song file just opens'
+$md = Join-Path $DataDir 'music'; [void](New-Item -ItemType Directory -Path (Join-Path $md 'more') -Force)
+Set-Content (Join-Path $md 'one.mp3') 'x'; Set-Content (Join-Path $md 'more\two.flac') 'x'; Set-Content (Join-Path $md 'notes.txt') 'x'
+[void](New-Item -ItemType Directory -Path (Join-Path $md '__MACOSX') -Force); Set-Content (Join-Path $md '__MACOSX\._one.mp3') 'x'; Set-Content (Join-Path $md '._two.mp3') 'x'
+$songs = @(Get-MusicFiles $md)
+Assert ($songs.Count -eq 2 -and -not ($songs -like '*notes.txt') -and -not ($songs -like '*._*')) 'a music folder: its songs, without Mac zip leftovers'
+Assert ((Test-MusicFolder $md) -and (Test-MusicFolder (Join-Path $md 'one.mp3')) -and -not (Test-MusicFolder (Join-Path $md 'notes.txt')) -and
+    -not (Test-MusicFolder 'https://www.youtube.com/watch?v=x') -and -not (Test-MusicFolder 'spotify:playlist:x')) 'Tinop plays folders, songs and playlist files itself'
+[IO.File]::WriteAllLines((Join-Path $md 'mix.m3u'), [string[]]@('#EXTM3U', 'one.mp3', (Join-Path $md 'more\two.flac'), 'missing.mp3', 'notes.txt'))
+$songs = @(Get-MusicFiles (Join-Path $md 'mix.m3u'))
+Assert ($songs.Count -eq 2 -and ($songs -like '*one.mp3') -and ($songs -like '*two.flac')) 'a playlist file: its songs that exist, relative paths too'
+Assert (@(Get-MusicFiles (Join-Path $md 'one.mp3')).Count -eq 1) 'a single song'
+$many = Join-Path $DataDir 'many'; [void](New-Item -ItemType Directory -Path $many -Force)
+1..30 | ForEach-Object { Set-Content (Join-Path $many ('{0:00}.mp3' -f $_)) 'x' }
+$orders = @(1..4 | ForEach-Object { (Get-MusicFiles $many) -join '|' }) | Select-Object -Unique
+Assert ($orders.Count -gt 1) 'songs are shuffled'
+[void](New-Item -ItemType Directory -Path (Join-Path $DataDir 'empty') -Force)
+Assert (@(Get-MusicFiles (Join-Path $DataDir 'empty')).Count -eq 0) 'an empty folder has nothing to play'
+Assert ($script:S.FocusMusicVolume -eq 60) 'music has its own volume'
+Assert ((Resolve-MusicTarget ' "https://www.youtube.com/watch?v=x" ') -eq 'https://www.youtube.com/watch?v=x') 'links are tidied up'
+# playlist links start that playlist
+Assert ($script:S.FocusMusicStart -eq 'playlist') 'starting your playlist is the default'
+Assert ((Resolve-MusicTarget 'spotify:playlist:37i9dQZF1DX8Uebhn9wzrS') -eq 'spotify:playlist:37i9dQZF1DX8Uebhn9wzrS:play') 'a Spotify playlist starts by itself'
+Assert ((Resolve-MusicTarget 'spotify:track:4uLU6hMCjMI75M1A2tKUQC') -eq 'spotify:track:4uLU6hMCjMI75M1A2tKUQC') 'a Spotify song link is opened as it is'
+$sp = Resolve-MusicTarget 'https://open.spotify.com/playlist/37i9dQZF1DX8Uebhn9wzrS?si=abc123'
+if (Test-LinkApp 'spotify') { Assert ($sp -eq 'spotify:playlist:37i9dQZF1DX8Uebhn9wzrS:play') 'a Spotify web link opens in the app and starts' }
+else { Assert ($sp -like 'https://open.spotify.com/*') 'without the app, a Spotify link opens in the browser' }
+Assert ((Resolve-MusicTarget 'https://www.youtube.com/playlist?list=PLabc123') -eq 'https://www.youtube.com/watch?list=PLabc123') 'a YouTube playlist link starts playing'
+$script:YtMusicAppAt = [DateTime]::UtcNow; $script:YtMusicApp = $null    # as if the YouTube Music app isn't installed
+Assert ((Resolve-MusicTarget 'https://music.youtube.com/playlist?list=PLxyz&si=q') -eq 'https://music.youtube.com/watch?list=PLxyz&si=q') 'a YouTube Music playlist link starts playing'
+$script:YtMusicApp = @{ File = 'C:\Chrome\chrome_proxy.exe'; Args = '--profile-directory="Profile 3" --app-id=cinhimbnkkaeohfgghhklpknlkffjgod'; AppId = 'cinhimbnkkaeohfgghhklpknlkffjgod' }
+$yl = Resolve-MusicTarget 'https://music.youtube.com/playlist?list=PLxyz'
+Assert ($yl -is [hashtable] -and $yl.File -eq 'C:\Chrome\chrome_proxy.exe' -and
+    $yl.Args -eq '--profile-directory="Profile 3" --app-id=cinhimbnkkaeohfgghhklpknlkffjgod --app-launch-url-for-shortcuts-menu-item="https://music.youtube.com/watch?list=PLxyz"') 'with the YouTube Music app installed, its links open in the app'
+$yk = Get-MusicKeyword 'https://music.youtube.com/playlist?list=PLxyz'
+Assert ('Chrome._crx_cinhiknlkffjgod.UserData.Profile3' -match $yk -and 'Chrome._crx_cinhimbnkkaeohfgghhklpknlkffjgod' -match $yk -and
+    -not ('Chrome.UserData.Profile3' -match $yk)) 'the YouTube Music app is recognised in the media controls (short or full id), not other Chrome tabs'
+Assert ((Resolve-MusicTarget 'https://www.youtube.com/playlist?list=PLabc') -is [string]) 'plain YouTube links still open in the browser'
+$script:YtMusicAppAt = [DateTime]::MinValue; $script:YtMusicApp = $null
+Assert ((Resolve-MusicTarget 'https://www.youtube.com/watch?v=jfKfPfyJRdk') -eq 'https://www.youtube.com/watch?v=jfKfPfyJRdk') 'a YouTube video link is opened as it is'
+Assert ((Test-SpecificMusic 'https://music.youtube.com/playlist?list=PLxyz') -and (Test-SpecificMusic 'spotify:playlist:abc') -and
+    -not (Test-SpecificMusic 'spotify:') -and -not (Test-SpecificMusic 'C:\Apps\AIMP.exe') -and -not (Test-SpecificMusic '')) 'playlist links are told apart from apps'
+$script:S.FocusMusic = 'https://music.youtube.com/playlist?list=PLxyz'
+Assert ((Get-MusicSummary) -like 'On - YouTube Music*') 'YouTube Music is named in Settings'
+Assert ((Test-LinkApp 'https') -and -not (Test-LinkApp 'tinop-no-such-app')) 'Tinop can tell whether an app opens a kind of link'
+$script:S.FocusMusic = 'https://open.spotify.com/playlist/abc'
+Assert ((Get-MusicSummary) -eq 'On - Spotify, at work start and after breaks') 'Settings shows what focus music does'
+$script:S.FocusMusic = ''; Assert ((Get-MusicSummary) -like '*whatever you played last*') 'empty means carry on with the last music'
+Show-MusicSettings $null -NoShow; Assert ($script:LastMusicForm.Text -eq 'Tinop - Focus music') 'focus music window builds'
+$script:LastMusicForm.Dispose()
+Assert (@($script:MiMusic.DropDownItems | Where-Object { $_.Visible -or $_.Available }).Count -ge 2 -and -not $script:MiNextSong.Available) 'tray has Focus music > Play now / Choose music; song controls only while Tinop plays'
+foreach ($dk in $script:Defaults.Keys) { $script:S[$dk] = $script:Defaults[$dk] }
+Assert ((Get-CurrentRoutine) -eq 'balanced') 'the default settings are the Balanced routine'
+
+Show-Settings -NoShow
+Show-Settings -FirstRun -NoShow
+$script:MiToday.Text = 'Today: -'
+Update-Tray
+Assert ($script:Tray.Text -like 'Tinop - *' -and $script:MiToday.Text -eq 'Today: -') 'tray text; the stats wait until the menu opens'
+Update-Tray -Menu
+Assert ($script:MiToday.Text -like 'Today: * done, * skipped   Streak: *') 'opening the menu fills in the stats'
+Write-Output ('Tray menu: ' + $script:MiStatus.Text + ' | ' + $script:MiToday.Text)
+$script:Tray.Dispose()
+Remove-Item -Path $DataDir -Recurse -Force
+Write-Output 'SMOKE OK'
+return

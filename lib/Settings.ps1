@@ -1,0 +1,195 @@
+﻿# Tinop - Settings.ps1
+# Settings (settings.json), routines (built-in and your own) and stats (stats.json).
+# Loaded by Tinop.ps1 (which lists the order); uses everything loaded before it.
+
+# ---------------------------------------------------------------- settings
+$script:Defaults = [ordered]@{
+    IntervalMinutes   = 30
+    BreakMinutes      = 2
+    LongBreakOn       = $true
+    LongBreakEvery    = 4
+    LongBreakMinutes  = 10
+    WarnSeconds       = 60
+    SnoozeMinutes     = 5
+    MaxSnoozes        = 2
+    IdleResetMinutes  = 5
+    AwayOnlyCountdown = $true
+    Sound             = $true
+    TickSound         = $true
+    TickStyle         = 'clock'
+    TickWholeHeadsUp  = $false
+    TipsOn            = $true
+    PauseMedia        = $true
+    ResumeMedia       = $true
+    FocusMusicOn      = $false
+    FocusMusic        = ''
+    FocusMusicWhen    = 'every'
+    FocusMusicStart   = 'playlist'
+    FocusMusicVolume  = 60
+    Volume            = 70
+    HoldWhenBusy      = $true
+    ActiveHoursOn     = $false
+    ActiveStart       = '07:00'
+    ActiveEnd         = '22:00'
+    MyRoutines        = @()
+}
+# ---------------------------------------------------------------- routines: ready-made work rhythms
+# Picking one fills in the schedule numbers; changing any of those numbers makes it "Custom".
+$script:Routines = [ordered]@{
+    balanced = @{ Name = 'Balanced';    Interval = 30; Break = 2;  LongEvery = 4; LongMin = 10; About = '30 min sitting, 2 min stand-up. Every 4th break is a 10 min rest. A good everyday rhythm.' }
+    pomodoro = @{ Name = 'Pomodoro';    Interval = 25; Break = 5;  LongEvery = 4; LongMin = 15; About = '25 min focus, 5 min break. Every 4th break is a 15 min rest. The classic study and work method.' }
+    deep     = @{ Name = 'Deep focus';  Interval = 50; Break = 10; LongEvery = 3; LongMin = 20; About = '50 min focus blocks, 10 min breaks. Every 3rd break is a 20 min rest. For coding, writing and design.' }
+    move     = @{ Name = 'Move often';  Interval = 20; Break = 2;  LongEvery = 6; LongMin = 10; About = '20 min sitting, 2 min moving. Every 6th break is a 10 min rest. Kind to a sore back or neck.' }
+    light    = @{ Name = 'Light touch'; Interval = 45; Break = 3;  LongEvery = 3; LongMin = 10; About = '45 min sitting, 3 min break. Every 3rd break is a 10 min rest. Fewer interruptions on busy days.' }
+}
+foreach ($r in $script:Routines.Values) { $r.LongOn = $true; $r.Mine = $false }
+$script:CustomAbout = 'Your own mix. Set the numbers below however you like, then Save as routine to keep it.'
+$script:MaxMyRoutines = 12
+
+# Your own routines are kept in settings.json as a list of { Name, Interval, Break, LongOn, LongEvery, LongMin }.
+function Get-MyRoutines { @($script:S.MyRoutines | Where-Object { $_ -and $_.Name }) }
+function Format-RoutineAbout($r) {
+    $s = '{0} min sitting, {1} min break.' -f $r.Interval, $r.Break
+    $n = [int]$r.LongEvery
+    $ord = "$n" + $(if ($n % 100 -in 11, 12, 13) { 'th' } else { switch ($n % 10) { 1 { 'st' } 2 { 'nd' } 3 { 'rd' } default { 'th' } } })
+    if ($r.LongOn) { $s += ' Every {0} break is a {1} min rest.' -f $ord, $r.LongMin } else { $s += ' No longer breaks.' }
+    $s
+}
+# Every routine, built-in ones first: key -> routine. Keys of your own routines start with 'my:'.
+function Get-AllRoutines {
+    $all = [ordered]@{}
+    foreach ($k in $script:Routines.Keys) { $all[$k] = $script:Routines[$k] }
+    foreach ($m in Get-MyRoutines) {
+        $all['my:' + $m.Name] = @{ Name = [string]$m.Name; Interval = [int]$m.Interval; Break = [int]$m.Break; LongOn = [bool]$m.LongOn
+            LongEvery = [int]$m.LongEvery; LongMin = [int]$m.LongMin; Mine = $true; About = 'Your routine: ' + (Format-RoutineAbout $m) }
+    }
+    $all
+}
+# Which routine these schedule numbers match, or 'custom'.
+function Get-RoutineKey($interval, $break, $longOn, $every, $longMin) {
+    $all = Get-AllRoutines
+    foreach ($k in $all.Keys) {
+        $r = $all[$k]
+        if ([int]$interval -ne $r.Interval -or [int]$break -ne $r.Break -or [bool]$longOn -ne $r.LongOn) { continue }
+        if (-not $longOn -or ([int]$every -eq $r.LongEvery -and [int]$longMin -eq $r.LongMin)) { return $k }
+    }
+    'custom'
+}
+function Get-CurrentRoutine { Get-RoutineKey $script:S.IntervalMinutes $script:S.BreakMinutes $script:S.LongBreakOn $script:S.LongBreakEvery $script:S.LongBreakMinutes }
+# Saves (or replaces) one of your routines. Returns an error message, or nothing when it worked.
+function Save-MyRoutine([string]$name, $interval, $break, $longOn, $every, $longMin) {
+    $name = $name.Trim()
+    if (-not $name) { return 'Please type a name.' }
+    if ($name.Length -gt 30) { return 'Please use a shorter name (30 letters or fewer).' }
+    foreach ($r in $script:Routines.Values) { if ($r.Name -eq $name) { return "'$name' is one of Tinop's own routines. Please pick another name." } }
+    $list = [System.Collections.ArrayList]@(Get-MyRoutines | Where-Object { $_.Name -ne $name })
+    $same = Get-RoutineKey $interval $break $longOn $every $longMin
+    if ($same -ne 'custom' -and $same -ne ('my:' + $name)) { return "These numbers are already the '$((Get-AllRoutines)[$same].Name)' routine." }
+    if ($list.Count -ge $script:MaxMyRoutines) { return "You can keep up to $($script:MaxMyRoutines) routines. Delete one first." }
+    [void]$list.Add([pscustomobject]@{ Name = $name; Interval = [int]$interval; Break = [int]$break; LongOn = [bool]$longOn; LongEvery = [int]$every; LongMin = [int]$longMin })
+    $script:S.MyRoutines = @($list)
+    Save-Settings
+}
+function Remove-MyRoutine([string]$name) {
+    $script:S.MyRoutines = @(Get-MyRoutines | Where-Object { $_.Name -ne $name })
+    Save-Settings
+}
+# Switches to a routine straight away (from the tray menu).
+function Set-Routine([string]$key) {
+    $r = (Get-AllRoutines)[$key]; if (-not $r) { return }
+    $script:S.IntervalMinutes = $r.Interval; $script:S.BreakMinutes = $r.Break
+    $script:S.LongBreakOn = $r.LongOn; $script:S.LongBreakEvery = $r.LongEvery; $script:S.LongBreakMinutes = $r.LongMin
+    Save-Settings
+    Update-CycleTarget
+    Show-Toast ('Routine: ' + $r.Name) $r.About 8
+    Update-Tray
+}
+# After the schedule changes, the current sitting time carries over to the new interval.
+function Update-CycleTarget {
+    if ($script:Phase -eq 'Break') { return }
+    $script:TargetSeconds = [double]$script:S.IntervalMinutes * 60
+    if ($script:TargetSeconds - $script:SatSeconds -lt 120) { $script:TargetSeconds = $script:SatSeconds + 120 }
+    if ($script:Phase -eq 'Warning') { Hide-Warning; $script:Phase = 'Sitting' }
+}
+
+function Read-Settings {
+    $s = [ordered]@{}
+    foreach ($k in $script:Defaults.Keys) { $s[$k] = $script:Defaults[$k] }
+    if (Test-Path $SettingsPath) {
+        try {
+            $j = Get-Content -Path $SettingsPath -Raw | ConvertFrom-Json
+            foreach ($p in $j.PSObject.Properties) { if ($s.Contains($p.Name)) { $s[$p.Name] = $p.Value } }
+            # older versions only had a tick on/off switch
+            if ($j.PSObject.Properties.Name -notcontains 'TickStyle' -and $j.TickSound -eq $false) { $s.TickStyle = 'none' }
+            if (-not $script:TickStyles.Contains([string]$s.TickStyle)) { $s.TickStyle = 'clock' }
+        } catch { Write-Log "settings read: $_" }
+    }
+    $s
+}
+function Save-Settings {
+    try { $script:S | ConvertTo-Json -Depth 4 | Set-Content -Path $SettingsPath -Encoding UTF8 } catch { Write-Log "settings write: $_" }
+}
+
+# ---------------------------------------------------------------- stats
+function Read-Stats {
+    $h = @{}
+    if (Test-Path $StatsPath) {
+        try {
+            $j = Get-Content -Path $StatsPath -Raw | ConvertFrom-Json
+            foreach ($p in $j.PSObject.Properties) {
+                # Moved (minutes spent on breaks) is only known for days since it started being counted; $null before that
+                $mv = $(if ($p.Value.PSObject.Properties.Name -contains 'Moved') { [double]$p.Value.Moved } else { $null })
+                $h[$p.Name] = @{ Done = [int]$p.Value.Done; Skipped = [int]$p.Value.Skipped; Snoozed = [int]$p.Value.Snoozed; Moved = $mv }
+            }
+        } catch { Write-Log "stats read: $_" }
+    }
+    $h
+}
+function Get-StatDay([string]$d) {
+    if (-not $script:Stats.ContainsKey($d)) { $script:Stats[$d] = @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0 } }
+    if ($null -eq $script:Stats[$d].Moved) { $script:Stats[$d].Moved = 0.0 }   # counting starts now for an older day
+    $script:Stats[$d]
+}
+function Save-Stats { try { $script:Stats | ConvertTo-Json -Depth 4 | Set-Content -Path $StatsPath -Encoding UTF8 } catch { Write-Log "stats write: $_" } }
+function Add-Stat([string]$Field) {
+    $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
+    $day[$Field] = [int]$day[$Field] + 1
+    Save-Stats
+}
+function Add-MovedMinutes([double]$minutes) {
+    $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
+    $day.Moved = [Math]::Round([double]$day.Moved + $minutes, 1)
+    Save-Stats
+}
+function Get-TodayStats {
+    $d = (Get-Date).ToString('yyyy-MM-dd')
+    if ($script:Stats.ContainsKey($d)) { $script:Stats[$d] } else { @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0 } }
+}
+function Get-DayDone([datetime]$day) {
+    $k = $day.ToString('yyyy-MM-dd')
+    if ($script:Stats.ContainsKey($k)) { [int]$script:Stats[$k].Done } else { 0 }
+}
+function Get-Streak {
+    $n = 0; $day = (Get-Date).Date
+    if ((Get-DayDone $day) -eq 0) { $day = $day.AddDays(-1) }   # today isn't over yet
+    while ((Get-DayDone $day) -gt 0) { $n++; $day = $day.AddDays(-1) }
+    $n
+}
+# The last 7 days (oldest first, today last) and the 7 before them, for the "Your week" window.
+function Get-WeekSummary([datetime]$today = (Get-Date).Date) {
+    $days = foreach ($i in 6..0) {
+        $d = $today.AddDays(-$i); $k = $d.ToString('yyyy-MM-dd')
+        $s = $(if ($script:Stats.ContainsKey($k)) { $script:Stats[$k] } else { $null })
+        [pscustomobject]@{ Date = $d; Done = [int]$(if ($s) { $s.Done } else { 0 }); Skipped = [int]$(if ($s) { $s.Skipped } else { 0 })
+            Snoozed = [int]$(if ($s) { $s.Snoozed } else { 0 }); Moved = $(if ($s) { $s.Moved } else { 0.0 }) }
+    }
+    $prev = 0; foreach ($i in 13..7) { $prev += Get-DayDone $today.AddDays(-$i) }
+    $best = $days | Sort-Object Done, Date -Descending | Select-Object -First 1
+    [pscustomobject]@{
+        Days = @($days); Done = [int]($days | Measure-Object Done -Sum).Sum; Skipped = [int]($days | Measure-Object Skipped -Sum).Sum
+        Snoozed = [int]($days | Measure-Object Snoozed -Sum).Sum
+        Moved = [double](@($days | Where-Object { $null -ne $_.Moved }) | Measure-Object Moved -Sum).Sum
+        MovedPartial = [bool]@($days | Where-Object { $null -eq $_.Moved -and $_.Done -gt 0 }).Count   # some days are from before minutes were counted
+        PrevDone = $prev; Best = $(if ($best.Done -gt 0) { $best } else { $null }); Streak = Get-Streak
+    }
+}

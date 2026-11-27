@@ -1,0 +1,342 @@
+﻿# Tinop - Media.ps1
+# Pausing videos and music during a break, and focus music (links, apps, and folders Tinop plays itself).
+# Loaded by Tinop.ps1 (which lists the order); uses everything loaded before it.
+
+# ---------------------------------------------------------------- pausing videos and music during a break
+# Uses Windows' own media controls (the play/pause shown in the volume pop-up), which YouTube in Chrome/Edge,
+# Spotify and most players support. Only things that are actually playing get paused, and only those are
+# started again after the break - so it never starts something that was already stopped.
+$script:MediaReady = $false
+$script:PausedMedia = @()
+function Initialize-Media {
+    try {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+        $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+            $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+        $script:AsTaskMgr = $asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+        $script:AsTaskBool = $asTask.MakeGenericMethod([bool])
+        $script:MediaReady = $true
+    } catch { Write-Log "media controls unavailable: $_" }
+}
+function Get-MediaManager {
+    if (-not $script:MediaMgr) {
+        $t = $script:AsTaskMgr.Invoke($null, @([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()))
+        if ($t.Wait(3000)) { $script:MediaMgr = $t.Result }
+    }
+    $script:MediaMgr
+}
+function Wait-MediaOp($op) { $t = $script:AsTaskBool.Invoke($null, @($op)); [void]$t.Wait(2000) }
+$script:FolderPaused = $false
+function Suspend-Media {
+    $script:PausedMedia = @()
+    $script:FolderPaused = $false
+    if ($script:Headless -or -not $script:S.PauseMedia) { return }
+    # Tinop's own music (a folder you chose) is paused directly
+    if (Test-FolderMusicPlaying) { try { $script:FolderPlayer.Player.Pause(); $script:FolderPaused = $true } catch {} }
+    if (-not $script:MediaReady) { return }
+    try {
+        $mgr = Get-MediaManager
+        if (-not $mgr) { return }
+        foreach ($s in $mgr.GetSessions()) {
+            if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing' -and -not ($script:FolderPaused -and [string]$s.SourceAppUserModelId -eq $script:OwnMediaId)) {
+                Wait-MediaOp $s.TryPauseAsync()
+                $script:PausedMedia += [string]$s.SourceAppUserModelId
+            }
+        }
+    } catch { Write-Log "pause media: $_" }
+}
+function Resume-Media {
+    $ids = @($script:PausedMedia); $script:PausedMedia = @()
+    $own = $script:FolderPaused; $script:FolderPaused = $false
+    if ($own -and $script:S.ResumeMedia -and $script:FolderPlayer -and -not $script:Headless) { try { $script:FolderPlayer.Player.Play() } catch {} }
+    if ($script:Headless -or $ids.Count -eq 0 -or -not $script:S.ResumeMedia -or -not $script:MediaReady) { return }
+    try {
+        $mgr = Get-MediaManager
+        if (-not $mgr) { return }
+        foreach ($s in $mgr.GetSessions()) {
+            if ($ids -contains [string]$s.SourceAppUserModelId -and [string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Paused') { Wait-MediaOp $s.TryPlayAsync() }
+        }
+    } catch { Write-Log "resume media: $_" }
+}
+
+# ---------------------------------------------------------------- focus music
+# Starts your music when a focus session begins: opens what you chose (a Spotify / YouTube / Apple Music link,
+# a song, a playlist file, a music folder or a music app) and presses play once the player is ready.
+# With nothing chosen it carries on with whatever you played last. It never touches music that is already playing.
+$script:MusicWhen = [ordered]@{
+    every  = 'When I start work and after every break'
+    start  = 'Only when I start work'
+    manual = 'Only when I ask (tray menu: Focus music > Play now)'
+}
+$script:AudioExt = @('.mp3', '.m4a', '.aac', '.wav', '.flac', '.wma', '.ogg', '.opus')
+$script:MusicRequests = [System.Collections.ArrayList]::new()   # what asked for music (read by the self-test)
+$script:MusicArmed = $true      # the next moment you are at the PC counts as starting work
+$script:Music = $null
+$script:MusicTimer = $null
+$script:MusicOpened = $null     # what Tinop last opened (and on which day), so it is resumed rather than opened again
+$script:MusicOpenedOn = $null
+function Test-OpenedToday([string]$target) { $script:MusicOpened -eq $target -and $script:MusicOpenedOn -eq (Get-Date).Date }
+
+# A pattern that picks out the player in Windows' media controls, so an app that is already open is resumed, not reopened.
+function Get-MusicKeyword([string]$target) {
+    $t = $target.Trim().Trim('"')
+    if (-not $t) { return '' }
+    if ($t -match '^spotify:' -or $t -match '^(https?://)?open\.spotify\.com/') { return 'spotify' }
+    if ($t -match '^https?://music\.youtube\.com/') { $app = Find-YtMusicApp; if ($app) { return Get-AppIdPattern $app.AppId } }
+    if ($t -match '^https?:') { return '' }
+    if ($t -match '\.lnk$' -and (Test-Path -LiteralPath $t)) {   # a shortcut to an app installed from Chrome/Edge
+        try { $a = (New-Object -ComObject WScript.Shell).CreateShortcut($t).Arguments; if ($a -match '--app-id=([a-p]{32})') { return Get-AppIdPattern $Matches[1] } } catch {}
+    }
+    if ($t -match '^([a-z][a-z0-9+.-]+):' -and $t -notmatch '^[a-z]:[\\/]') { return [regex]::Escape($Matches[1]) }
+    if ($t -match '\.(exe|lnk)$') { return [regex]::Escape([IO.Path]::GetFileNameWithoutExtension($t)) }
+    ''
+}
+# Chrome lists an installed app in the media controls under a shortened id - the first 5 and last 10 letters of
+# its app id (e.g. Chrome._crx_cinhiknlkffjgod.UserData.Profile3 for YouTube Music) - so match either form.
+function Get-AppIdPattern([string]$appId) { '{0}[a-p]*{1}' -f $appId.Substring(0, 5), $appId.Substring($appId.Length - 10) }
+# Is there an app that opens links like 'spotify:...'? (An uninstalled app can leave its link type behind with nothing to open it.)
+function Test-LinkApp([string]$scheme) {
+    try {
+        if (-not ('TinopAssoc.Native' -as [type])) {
+            Add-Type -Namespace TinopAssoc -Name Native -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int AssocQueryString(int flags, int str, string assoc, string extra, System.Text.StringBuilder outp, ref uint len);'
+        }
+        $sb = [Text.StringBuilder]::new(512); [uint32]$n = 512
+        ([TinopAssoc.Native]::AssocQueryString(0x1000, 4, $scheme, $null, $sb, [ref]$n) -eq 0) -and $sb.Length -gt 0   # 0x1000 = it's a link type, 4 = app name
+    } catch { $false }
+}
+# The YouTube Music app installed from Chrome or Edge ("Install YouTube Music"), if there is one:
+# @{ File = chrome_proxy.exe; Args = '--profile-directory=... --app-id=...'; AppId }. Looked up again every 10 minutes.
+$script:YtMusicApp = $null
+$script:YtMusicAppAt = [DateTime]::MinValue
+function Find-YtMusicApp {
+    if (([DateTime]::UtcNow - $script:YtMusicAppAt).TotalMinutes -lt 10) { return $script:YtMusicApp }
+    $script:YtMusicAppAt = [DateTime]::UtcNow; $script:YtMusicApp = $null
+    try {
+        $sh = New-Object -ComObject WScript.Shell
+        foreach ($d in [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop')) {
+            foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter 'YouTube Music*.lnk' -Recurse -ErrorAction SilentlyContinue)) {
+                $l = $sh.CreateShortcut($f.FullName)
+                if ($l.Arguments -match '--app-id=([a-p]{32})' -and $l.TargetPath -and (Test-Path -LiteralPath $l.TargetPath)) {
+                    $script:YtMusicApp = @{ File = $l.TargetPath; Args = $l.Arguments.Trim(); AppId = $Matches[1] }
+                    return $script:YtMusicApp
+                }
+            }
+        }
+    } catch { Write-Log "youtube music app: $_" }
+    $null
+}
+# A link to one particular playlist, album or song (rather than just an app).
+function Test-SpecificMusic([string]$target) {
+    $t = $target.Trim().Trim('"')
+    ($t -match '^https?://') -or ($t -match '^spotify:(?:user:[^:]+:)?(track|album|playlist|artist|show|episode):')
+}
+# What actually gets opened:
+# - a Spotify link goes straight to the Spotify app (when it is installed), with ':play' so the playlist starts by itself
+# - a YouTube / YouTube Music playlist page becomes its 'watch' link, which starts playing the first song
+# (a folder of music is played by Tinop itself - see Start-FolderMusic)
+function Resolve-MusicTarget([string]$target) {
+    $t = $target.Trim().Trim('"')
+    if (-not $t) { return '' }
+    if ($t -match '^(?:https?://)?open\.spotify\.com/(?:intl-[a-z-]+/)?(?:embed/)?(track|album|playlist|artist|show|episode)/([A-Za-z0-9]+)' -and
+        (Test-LinkApp 'spotify')) {
+        $t = 'spotify:{0}:{1}' -f $Matches[1], $Matches[2]
+    }
+    if ($t -match '^spotify:(?:user:[^:]+:)?(playlist|album|artist|show):[A-Za-z0-9]+$') { return $t + ':play' }
+    if ($t -match '^spotify:') { return $t }
+    if ($t -match '^(https?://(?:www\.|m\.|music\.)?youtube\.com)/playlist\?(.+)$') { $t = $Matches[1] + '/watch?' + $Matches[2] }
+    # YouTube Music links open in the YouTube Music app when it's installed from Chrome/Edge, not in a browser tab
+    if ($t -match '^https?://music\.youtube\.com/') {
+        $app = Find-YtMusicApp
+        if ($app) { return @{ File = $app.File; Args = '{0} --app-launch-url-for-shortcuts-menu-item="{1}"' -f $app.Args, $t } }
+    }
+    $t
+}
+
+# ---- a folder of music: Tinop plays it itself, with Windows' own player engine.
+# (Opening a playlist file in the Media Player app fails for songs outside the Music folder - it isn't allowed to read them.)
+# It shows up in Windows' media controls like any player, so the keyboard's media keys, the volume pop-up and
+# the break pause/resume all work with it.
+$script:FolderPlayer = $null    # @{ Player; List; Folder; Count; Names }
+$script:OwnMediaId = try { [IO.Path]::GetFileName((Get-Process -Id $PID).Path) } catch { 'powershell.exe' }   # how Windows lists Tinop's player
+# Music on this PC that Tinop plays itself: a folder, a song, or a playlist file (.m3u / .m3u8).
+function Test-MusicFolder([string]$target) {
+    $t = $target.Trim().Trim('"')
+    if (-not $t -or $t -match '^[a-z][a-z0-9+.-]+:(?![\\/])') { return $false }
+    if (Test-Path -LiteralPath $t -PathType Container) { return $true }
+    $ext = [IO.Path]::GetExtension($t).ToLowerInvariant()
+    ($script:AudioExt -contains $ext -or $ext -in '.m3u', '.m3u8') -and (Test-Path -LiteralPath $t -PathType Leaf)
+}
+# The songs to play, shuffled ('._' files and __MACOSX folders are Mac zip leftovers, not songs).
+function Get-MusicFiles([string]$source, [int]$max = 500) {
+    $source = $source.Trim().Trim('"')
+    $isSong = { param($p) $script:AudioExt -contains [IO.Path]::GetExtension($p).ToLowerInvariant() -and (Split-Path $p -Leaf) -notlike '._*' -and $p -notlike '*\__MACOSX\*' }
+    if (Test-Path -LiteralPath $source -PathType Container) {
+        $files = @(Get-ChildItem -LiteralPath $source -File -Recurse -ErrorAction SilentlyContinue | Where-Object { & $isSong $_.FullName } |
+            Select-Object -First 5000 | ForEach-Object { $_.FullName })
+    } elseif ([IO.Path]::GetExtension($source).ToLowerInvariant() -in '.m3u', '.m3u8') {
+        # a playlist file: one song per line, paths may be relative to the playlist
+        $dir = Split-Path $source -Parent
+        $files = @(Get-Content -LiteralPath $source -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object {
+                $p = $_; if ($p -match '^file:///') { $p = ([uri]$p).LocalPath }
+                if (-not [IO.Path]::IsPathRooted($p)) { $p = Join-Path $dir $p }
+                if ((& $isSong $p) -and (Test-Path -LiteralPath $p -PathType Leaf)) { $p }
+            })
+    } else {
+        $files = @($source | Where-Object { (& $isSong $_) -and (Test-Path -LiteralPath $_ -PathType Leaf) })
+    }
+    @($files | Sort-Object { Get-Random } | Select-Object -First $max)
+}
+function Start-FolderMusic([string]$folder, [switch]$Fresh) {
+    $folder = $folder.Trim().Trim('"')
+    $fp = $script:FolderPlayer
+    if (-not $Fresh -and $fp -and $fp.Folder -eq $folder) { $fp.Player.Play(); return $true }   # carry on where it was
+    $songs = @(Get-MusicFiles $folder)
+    if ($songs.Count -eq 0) { return $false }
+    Stop-FolderMusic
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $null = [Windows.Media.Playback.MediaPlayer, Windows.Media.Playback, ContentType = WindowsRuntime]
+    $null = [Windows.Media.Playback.MediaPlaybackList, Windows.Media.Playback, ContentType = WindowsRuntime]
+    $null = [Windows.Media.Core.MediaSource, Windows.Media.Core, ContentType = WindowsRuntime]
+    $add = [System.Collections.Generic.ICollection[Windows.Media.Playback.MediaPlaybackItem]].GetMethod('Add')   # PowerShell can't call .Add on it directly
+    $list = [Windows.Media.Playback.MediaPlaybackList]::new()
+    foreach ($s in $songs) {
+        $item = [Windows.Media.Playback.MediaPlaybackItem]::new([Windows.Media.Core.MediaSource]::CreateFromUri([Uri]::new($s)))
+        try {   # the song name shown in Windows' media controls
+            $p = $item.GetDisplayProperties(); $p.Type = 'Music'
+            $p.MusicProperties.Title = [IO.Path]::GetFileNameWithoutExtension($s); $p.MusicProperties.AlbumTitle = 'Tinop focus music'
+            $item.ApplyDisplayProperties($p)
+        } catch {}
+        [void]$add.Invoke($list.Items, @($item))
+    }
+    $list.ShuffleEnabled = ($songs.Count -gt 1); $list.AutoRepeatEnabled = $true
+    $mp = [Windows.Media.Playback.MediaPlayer]::new()
+    $mp.Volume = [Math]::Max(0, [Math]::Min(100, [int]$script:S.FocusMusicVolume)) / 100.0   # its own volume, separate from Tinop's sounds
+    $mp.Source = $list
+    $mp.Play()
+    $script:FolderPlayer = @{ Player = $mp; List = $list; Folder = $folder; Count = $songs.Count; Names = $songs }
+    $true
+}
+function Set-FolderMusicVolume([int]$v) {
+    if ($script:FolderPlayer) { try { $script:FolderPlayer.Player.Volume = [Math]::Max(0, [Math]::Min(100, $v)) / 100.0 } catch {} }
+}
+function Test-FolderMusicPlaying { $script:FolderPlayer -and [string]$script:FolderPlayer.Player.PlaybackSession.PlaybackState -eq 'Playing' }
+function Get-FolderSongName {
+    $fp = $script:FolderPlayer; if (-not $fp) { return '' }
+    try { $i = [int64]$fp.List.CurrentItemIndex; if ($i -ge 0 -and $i -lt $fp.Count) { return [IO.Path]::GetFileNameWithoutExtension($fp.Names[$i]) } } catch {}
+    ''
+}
+function Stop-FolderMusic {
+    if (-not $script:FolderPlayer) { return }
+    try { $script:FolderPlayer.Player.Pause(); $script:FolderPlayer.Player.Dispose() } catch {}
+    $script:FolderPlayer = $null; $script:FolderPaused = $false
+}
+# why: 'start' (you started work), 'break' (a break ended), 'manual' (tray menu) or 'try' (Settings button)
+function Request-FocusMusic([string]$why, [string]$target = $null, [string]$start = $null) {
+    if ($why -ne 'manual' -and $why -ne 'try') {
+        if (-not $script:S.FocusMusicOn -or $script:PausedUntil) { return }
+        $when = [string]$script:S.FocusMusicWhen
+        if ($when -eq 'manual' -or ($why -eq 'break' -and $when -ne 'every')) { return }
+    }
+    # (a [string] parameter turns $null into '', so check whether one was given at all)
+    if (-not $PSBoundParameters.ContainsKey('target')) { $target = [string]$script:S.FocusMusic }
+    [void]$script:MusicRequests.Add($why); $script:LastMusicTarget = $target
+    if ($script:Headless) { return }
+    if (-not $start) { $start = [string]$script:S.FocusMusicStart }
+    $script:Music = @{ Why = $why; Target = $target; Start = $start; Keyword = (Get-MusicKeyword $target); Tries = 0; Presses = 0; Launched = $false; Before = @() }
+    if (-not $script:MusicTimer) {
+        $script:MusicTimer = [System.Windows.Forms.Timer]::new(); $script:MusicTimer.Interval = 1500
+        $script:MusicTimer.add_Tick({ try { Step-FocusMusic } catch { $script:MusicTimer.Stop(); Write-Log "focus music: $_" } })
+    }
+    $script:MusicTimer.Stop(); $script:MusicTimer.Start()
+}
+function Test-AnyMusicPlaying {
+    if (Test-FolderMusicPlaying) { return $true }
+    try {
+        if ($script:MediaReady) { $mgr = Get-MediaManager; if ($mgr) { return [bool]@($mgr.GetSessions() | Where-Object { [string]$_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' }).Count } }
+    } catch {}
+    $false
+}
+# Runs every 1.5 s for up to 30 s after a request, so slow apps have time to open.
+function Step-FocusMusic {
+    $m = $script:Music
+    $m.Tries++
+    $done = { $script:MusicTimer.Stop() }
+    if ($m.Tries -gt 20 -or $m.Presses -ge 3) {
+        & $done
+        # opened it, but it never started (e.g. Spotify's web player): say so, rather than leave you wondering
+        if ($m.Launched -and -not (Test-AnyMusicPlaying)) {
+            Show-Toast 'Focus music is open' "It didn't start by itself - press play there. After that, Tinop carries on with it." 10
+        }
+        return
+    }
+    $mgr = $null; $sessions = @()
+    if ($script:MediaReady) { $mgr = Get-MediaManager; if ($mgr) { $sessions = @($mgr.GetSessions()) } }
+    if (@($sessions | Where-Object { [string]$_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' }).Count -or (Test-FolderMusicPlaying)) { & $done; return }
+    if (Test-MusicFolder $m.Target) {
+        # a folder: Tinop plays it. A fresh shuffle at the first focus session of the day (or when trying it),
+        # after that it carries on where it was.
+        & $done
+        $fresh = $m.Why -eq 'try' -or ($m.Start -ne 'resume' -and -not (Test-OpenedToday $m.Target))
+        if (Start-FolderMusic $m.Target -Fresh:$fresh) { $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date }
+        else { Show-Toast 'Focus music' "Tinop couldn't find any songs there. Check it in Settings > Focus music." 8 }
+        return
+    }
+    $kw = $m.Keyword
+    $isMine = { param($s) $kw -and ([string]$s.SourceAppUserModelId) -match $kw }   # $kw is a pattern (see Get-MusicKeyword)
+    $paused = @($sessions | Where-Object { [string]$_.GetPlaybackInfo().PlaybackStatus -ne 'Playing' })
+    if (-not $m.Launched) {
+        $pick = $null
+        if (-not $m.Target.Trim()) {
+            if ($mgr) { $pick = $mgr.GetCurrentSession() }
+            if (-not $pick) { $pick = $paused | Select-Object -First 1 }
+            if (-not $pick) {
+                & $done
+                if ($m.Why -in 'manual', 'try') { Show-Toast 'Focus music' 'Nothing to carry on with yet. Choose your music in Settings > Focus music.' 8 }
+                return
+            }
+        } elseif ((Test-SpecificMusic $m.Target) -and $m.Start -ne 'resume') {
+            # start this playlist: open it fresh, unless Tinop already started it this time round - then carry on
+            # where it is (same app or browser tab) instead of going back to the first song after every break
+            if ($m.Why -ne 'try' -and (Test-OpenedToday $m.Target)) {
+                $pick = $paused | Where-Object { & $isMine $_ } | Select-Object -First 1
+                if (-not $pick -and $mgr) { $pick = $mgr.GetCurrentSession() }
+            }
+        } else {
+            # carry on: resume the app if it's already open, otherwise open it
+            $pick = $paused | Where-Object { & $isMine $_ } | Select-Object -First 1
+            if (-not $pick -and $m.Why -ne 'try' -and (Test-OpenedToday $m.Target) -and $mgr) { $pick = $mgr.GetCurrentSession() }
+        }
+        if ($pick) { $m.Presses++; Wait-MediaOp $pick.TryPlayAsync(); return }   # the next step checks it really plays
+        $launch = Resolve-MusicTarget $m.Target
+        if (-not $launch) { & $done; return }
+        $m.Before = @($sessions | ForEach-Object { [string]$_.SourceAppUserModelId })
+        try {
+            if ($launch -is [hashtable]) { Start-Process -FilePath $launch.File -ArgumentList $launch.Args -ErrorAction Stop }   # an app with a link to open
+            else { Start-Process -FilePath $launch -ErrorAction Stop }
+        }
+        catch { & $done; Show-Toast 'Focus music' ("Tinop couldn't open your music. Check it in Settings > Focus music.") 8; Write-Log "focus music open: $_"; return }
+        $m.Launched = $true; $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date
+        return
+    }
+    # after opening it: press play on the player once it shows up (a new one, or the app we opened)
+    $pick = $paused | Where-Object { $m.Before -notcontains [string]$_.SourceAppUserModelId -or (& $isMine $_) } | Select-Object -First 1
+    # (Spotify starts a ':play' link by itself, so give it longer before pressing play for it)
+    $wait = $(if ($kw -eq 'spotify') { 6 } else { 3 })
+    if ($pick -and $m.Tries -ge $wait) { $m.Presses++; Wait-MediaOp $pick.TryPlayAsync() }
+}
+function Get-MusicSummary {
+    if (-not $script:S.FocusMusicOn) { return 'Off' }
+    $t = ([string]$script:S.FocusMusic).Trim().Trim('"')
+    $what = $(if (-not $t) { 'whatever you played last' }
+        elseif ($t -match 'spotify') { 'Spotify' }
+        elseif ($t -match 'music\.youtube\.com') { $(if (Find-YtMusicApp) { 'YouTube Music app' } else { 'YouTube Music' }) }
+        elseif ($t -match 'youtube\.com|youtu\.be') { 'YouTube' }
+        elseif ($t -match 'music\.apple\.com') { 'Apple Music' }
+        elseif ($t -match '^https?://') { ([uri]$t).Host }
+        else { Split-Path $t -Leaf })
+    if ($what.Length -gt 34) { $what = $what.Substring(0, 33) + '...' }
+    $when = $(switch ([string]$script:S.FocusMusicWhen) { 'start' { 'when you start work' } 'manual' { 'when you ask' } default { 'at work start and after breaks' } })
+    "On - $what, $when"
+}

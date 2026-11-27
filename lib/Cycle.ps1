@@ -1,0 +1,316 @@
+﻿# Tinop - Cycle.ps1
+# Small helpers, being busy (calls, full screen), the sitting/break timer, and turning Tinop off for a while.
+# Loaded by Tinop.ps1 (which lists the order); uses everything loaded before it.
+
+# ---------------------------------------------------------------- helpers
+function Get-IdleSeconds { if ($script:Headless) { [double]$script:FakeIdle } else { [SubNative]::IdleSeconds() } }
+
+# ---- busy: on a call, presenting, or in a full-screen app. Breaks (and their heads-up) wait until you're done.
+# Returns 'call:<app>', 'present', 'fullscreen' or ''. Checked at most every 4 seconds.
+$script:BusyAt = [DateTime]::MinValue
+$script:BusyLast = ''
+$script:FakeBusy = ''
+$script:HeldFor = ''
+function Get-BusyReason {
+    if ($script:Headless) { return [string]$script:FakeBusy }
+    if (([DateTime]::UtcNow - $script:BusyAt).TotalSeconds -lt 4) { return $script:BusyLast }
+    $script:BusyAt = [DateTime]::UtcNow
+    $r = ''
+    try {
+        $who = [SubNative]::MicOrCamUser()
+        if ($who) { $r = 'call:' + $who }
+        else {
+            $st = [SubNative]::NotificationState()
+            if ($st -eq 4) { $r = 'present' } elseif ($st -eq 2 -or $st -eq 3) { $r = 'fullscreen' }
+        }
+    } catch { Write-Log "busy check: $_" }
+    $script:BusyLast = $r
+    $r
+}
+function Format-BusyReason([string]$r) {
+    if ($r -like 'call:*') {
+        $app = $r.Substring(5)
+        $nice = @{ chrome = 'Chrome'; msedge = 'Edge'; firefox = 'Firefox'; Teams = 'Teams'; MSTeams = 'Teams'; ms = 'Teams'; Zoom = 'Zoom'; slack = 'Slack'; Discord = 'Discord'; WhatsApp = 'WhatsApp'; '5319275A.WhatsAppDesktop' = 'WhatsApp'; Skype = 'Skype'; 'Adobe Audition' = 'Audition'
+            Resolve = 'DaVinci Resolve'; CamtasiaRecorder = 'Camtasia'; Letsview = 'LetsView'; obs64 = 'OBS'; 'Microsoft.WindowsSoundRecorder' = 'Sound Recorder'; 'Microsoft.WindowsCamera' = 'Camera' }
+        if ($nice.ContainsKey($app)) { $app = $nice[$app] }
+        return "your mic or camera is in use ($app)"
+    }
+    switch ($r) { 'present' { return "you're presenting" } 'fullscreen' { return 'a full-screen app is open' } }
+    ''
+}
+function Get-Remaining { [Math]::Max(0.0, $script:TargetSeconds - $script:SatSeconds) }
+function Format-Clock([double]$sec) {
+    $s = [int][Math]::Ceiling([Math]::Max(0, $sec))
+    '{0}:{1:00}' -f [int][Math]::Floor($s / 60), ($s % 60)
+}
+function Test-ActiveHours {
+    if (-not $script:S.ActiveHoursOn) { return $true }
+    $a = [TimeSpan]::Zero; $b = [TimeSpan]::Zero
+    if (-not [TimeSpan]::TryParse([string]$script:S.ActiveStart, [ref]$a)) { return $true }
+    if (-not [TimeSpan]::TryParse([string]$script:S.ActiveEnd, [ref]$b)) { return $true }
+    $t = (Get-Date).TimeOfDay
+    if ($a -le $b) { return ($t -ge $a -and $t -lt $b) }
+    return ($t -ge $a -or $t -lt $b)   # e.g. 20:00 to 02:00
+}
+function New-Label([string]$text, $font, $color, [int]$maxW = 0) {
+    $l = [System.Windows.Forms.Label]::new()
+    $l.UseMnemonic = $false
+    $l.Text = $text; $l.Font = $font; $l.ForeColor = $color
+    $l.AutoSize = $true; $l.BackColor = [System.Drawing.Color]::Transparent
+    $l.TextAlign = 'MiddleCenter'; $l.Anchor = 'None'
+    if ($maxW -gt 0) { $l.MaximumSize = [System.Drawing.Size]::new($maxW, 0) }
+    $l
+}
+function New-FlatButton([string]$text, $back, $fore, [double]$size = 11) {
+    $b = [System.Windows.Forms.Button]::new()
+    $b.Text = $text; $b.Font = Fnt $size 'Bold'
+    $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0
+    $b.BackColor = $back; $b.ForeColor = $fore
+    # hover brightens, press darkens
+    $b.FlatAppearance.MouseOverBackColor = Mix-Color $back ([System.Drawing.Color]::White) 0.12
+    $b.FlatAppearance.MouseDownBackColor = Mix-Color $back ([System.Drawing.Color]::Black) 0.18
+    $b.AutoSize = $true; $b.AutoSizeMode = 'GrowAndShrink'
+    $b.Padding = [System.Windows.Forms.Padding]::new((Px 14), (Px 6), (Px 14), (Px 6))
+    $b.Margin = [System.Windows.Forms.Padding]::new((Px 6))
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.UseMnemonic = $false
+    $b.add_MouseDown({ try { Play-Pop } catch {} })
+    $b
+}
+function Get-SnoozeText {
+    $left = [int]$script:S.MaxSnoozes - $script:SnoozesUsed
+    if ($left -le 0) { return 'No snoozes left' }
+    'Snooze {0} min ({1} left)' -f $script:S.SnoozeMinutes, $left
+}
+
+# ---------------------------------------------------------------- cycle
+# Sitting sessions since the last real rest. Every few of them, the break is a longer one.
+# A longer break done, or being away/turned off for at least that long, starts the count again.
+$script:SessionsSinceLong = 0
+$script:BreakIsLong = $false
+function Test-LongBreakDue {
+    [bool]$script:S.LongBreakOn -and ($script:SessionsSinceLong + 1) -ge [Math]::Max(2, [int]$script:S.LongBreakEvery)
+}
+function Register-Rest([double]$seconds) {
+    if ($seconds -ge [double]$script:S.LongBreakMinutes * 60) { $script:SessionsSinceLong = 0 }
+}
+function Reset-Cycle {
+    $script:SatSeconds = 0.0
+    $script:TargetSeconds = [double]$script:S.IntervalMinutes * 60
+    $script:SnoozesUsed = 0
+    $script:TipShown = $false
+    $script:HeldFor = ''
+    if ($script:Phase -eq 'Warning') { Hide-Warning }
+    if ($script:Phase -ne 'Break') { $script:Phase = 'Sitting' }
+}
+
+function Invoke-Tick {
+    $now = [DateTime]::UtcNow
+    $delta = ($now - $script:LastTick).TotalSeconds
+    $script:LastTick = $now
+
+    if ($script:Phase -eq 'Break') { Update-Break $delta; Update-Tray; return }
+    if ($delta -gt 120) { Register-Rest $delta; $script:MusicArmed = $true; Reset-Cycle; Update-Tray; return }   # PC was asleep - you were away
+
+    if ($script:PausedUntil) {
+        $left = ($script:PausedUntil - (Get-Date)).TotalSeconds
+        if ($left -gt 0) {
+            if (-not $script:PauseWarned -and $left -le 60) {
+                $script:PauseWarned = $true
+                Show-Toast 'Tinop turns back on in 1 minute' ('The time you set ({0}) is almost here.' -f $script:PausedUntil.ToString('t'))
+                Play-Soft
+            }
+            $script:MusicArmed = $true
+            Update-Tray; return
+        }
+        $script:PausedUntil = $null
+        Save-State
+        $script:SessionsSinceLong = 0
+        Reset-Cycle
+        Show-Toast 'Tinop is back on' ('Next stand-up in {0} min.' -f $script:S.IntervalMinutes)
+        Play-Sfx 'backon'
+    }
+    if (-not (Test-ActiveHours)) {
+        if ($script:SatSeconds -gt 0) { Reset-Cycle }
+        $script:SessionsSinceLong = 0
+        $script:MusicArmed = $true
+        Update-Tray; return
+    }
+    # Away from the keyboard long enough? That counts as a break - start fresh.
+    $idle = Get-IdleSeconds
+    $away = $idle -ge [double]$script:S.IdleResetMinutes * 60
+    # in a call or watching something full screen you're still sitting there, even without touching the keyboard
+    if ($away -and (Get-BusyReason)) { $away = $false }
+    if ($away) {
+        Register-Rest $idle
+        $script:MusicArmed = $true
+        if ($script:SatSeconds -gt 0 -or $script:Phase -eq 'Warning') { Reset-Cycle }
+        Update-Tray; return
+    }
+    # at the PC after Tinop started, turned back on, or you were away: a focus session begins
+    if ($script:MusicArmed) { $script:MusicArmed = $false; Request-FocusMusic 'start' }
+
+    $script:SatSeconds += [Math]::Min($delta, 5)
+    $rem = Get-Remaining
+    # On a call, presenting or full screen when a break is near? Hold it (and its heads-up) until you're done.
+    # The break stays just out of reach, so once you're free the heads-up counts down in full before it starts.
+    $lead = [Math]::Max([double]$script:S.WarnSeconds, 30)
+    if ($script:S.HoldWhenBusy -and $rem -le $lead + 2) {
+        $busy = Get-BusyReason
+        if ($busy) {
+            $script:HeldFor = $busy
+            if ($script:Phase -eq 'Warning') { Hide-Warning; $script:Phase = 'Sitting' }
+            $script:TargetSeconds = $script:SatSeconds + $lead + 1
+            Update-Tray; return
+        }
+    }
+    $script:HeldFor = ''
+    # halfway between breaks, a gentle health tip (unless it would land right before the heads-up, or you're busy)
+    if ($script:S.TipsOn -and -not $script:TipShown -and $script:SatSeconds -ge $script:TargetSeconds / 2 -and $rem -gt [double]$script:S.WarnSeconds + 60 -and
+        -not ($script:S.HoldWhenBusy -and (Get-BusyReason))) {
+        $script:TipShown = $true
+        Show-Toast 'Health tip' (Get-NextTip) 10
+    }
+    if ($rem -le 0) { Start-Break; Update-Tray; return }
+    if ($script:Phase -eq 'Sitting' -and [int]$script:S.WarnSeconds -gt 0 -and $rem -le [double]$script:S.WarnSeconds) { Show-Warning }
+    if ($script:Phase -eq 'Warning') { Update-Warning }
+    Update-Tray
+}
+
+function Invoke-Snooze {
+    if ($script:SnoozesUsed -ge [int]$script:S.MaxSnoozes) { return }
+    $script:SnoozesUsed++
+    Add-Stat 'Snoozed'
+    $script:TargetSeconds = $script:SatSeconds + [double]$script:S.SnoozeMinutes * 60
+    if ($script:Phase -eq 'Break') { Close-BreakForms -Animate } else { Hide-Warning }
+    $script:Phase = 'Sitting'
+    Update-Tray
+}
+
+# ---------------------------------------------------------------- turning Tinop off for a while
+function Format-When([datetime]$d) {
+    $today = (Get-Date).Date
+    if ($d.Date -eq $today) { return $d.ToString('t') }
+    if ($d.Date -eq $today.AddDays(1)) { return 'tomorrow at ' + $d.ToString('t') }
+    $d.ToString('dddd') + ' at ' + $d.ToString('t')
+}
+function Format-Span([timespan]$t) {
+    $mins = [int][Math]::Ceiling($t.TotalMinutes)
+    if ($mins -lt 60) { return "$mins min" }
+    $h = [int][Math]::Floor($mins / 60); $m = $mins % 60
+    if ($m -eq 0) { "$h h" } else { "$h h $m min" }
+}
+function Get-TomorrowMorning {
+    $start = [TimeSpan]::FromHours(8)
+    $x = [TimeSpan]::Zero
+    if ([TimeSpan]::TryParse([string]$script:S.ActiveStart, [ref]$x)) { $start = $x }
+    $day = (Get-Date).Date
+    if ((Get-Date).TimeOfDay -ge $start) { $day = $day.AddDays(1) }
+    $day.Add($start)
+}
+function Save-State {
+    if ($script:Headless) { return }
+    try {
+        $o = @{ PausedUntil = $(if ($script:PausedUntil) { $script:PausedUntil.ToString('o') } else { $null }) }
+        $o | ConvertTo-Json | Set-Content -Path $StatePath -Encoding UTF8
+    } catch { Write-Log "state write: $_" }
+}
+function Read-State {
+    if (-not (Test-Path $StatePath)) { return }
+    try {
+        $j = Get-Content -Path $StatePath -Raw | ConvertFrom-Json
+        if ($j.PausedUntil) {
+            $d = [datetime]::Parse($j.PausedUntil, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()
+            if ($d -gt (Get-Date)) { $script:PausedUntil = $d; $script:PauseWarned = ($d - (Get-Date)).TotalSeconds -le 60 }
+        }
+    } catch { Write-Log "state read: $_" }
+}
+function Set-PauseUntil([datetime]$until) {
+    if ($script:Phase -eq 'Break') { return }
+    if ($until -le (Get-Date)) { return }
+    Hide-Warning
+    $script:Phase = 'Sitting'
+    $script:PausedUntil = $until
+    $script:PauseWarned = ($until - (Get-Date)).TotalSeconds -le 60
+    Save-State
+    Update-Tray
+    Show-Toast ('Tinop is off until ' + (Format-When $until)) ("That's {0} from now. I'll let you know a minute before it turns back on." -f (Format-Span ($until - (Get-Date))))
+    Play-Pop
+}
+function Set-Pause([int]$minutes) { Set-PauseUntil ((Get-Date).AddMinutes($minutes)) }
+function Clear-Pause {
+    $script:PausedUntil = $null
+    Save-State
+    Reset-Cycle
+    Update-Tray
+    Show-Toast 'Tinop is back on' ('Next stand-up in {0} min.' -f $script:S.IntervalMinutes)
+    Play-Sfx 'backon' 0.8
+}
+
+# A small dialog for "turn off until a time I choose".
+function Show-PauseDialog {
+    if ($script:SettingsOpen) { return }
+    $f = [System.Windows.Forms.Form]::new()
+    $f.Text = 'Turn Tinop off'
+    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
+    $f.StartPosition = 'CenterScreen'; $f.TopMost = $true
+    if ($script:IconGreen) { $f.Icon = $script:IconGreen }
+    $f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'; $f.Font = Fnt 10
+    $f.Padding = [System.Windows.Forms.Padding]::new((Px 18))
+
+    $t = [System.Windows.Forms.TableLayoutPanel]::new()
+    $t.AutoSize = $true; $t.AutoSizeMode = 'GrowAndShrink'; $t.ColumnCount = 1; $t.Dock = 'Fill'
+    $head = [System.Windows.Forms.Label]::new(); $head.Text = 'Turn reminders off until'; $head.Font = Fnt 13 'Bold'; $head.AutoSize = $true
+
+    $pick = [System.Windows.Forms.DateTimePicker]::new()
+    $pick.Format = 'Custom'; $pick.CustomFormat = 'h:mm tt'; $pick.ShowUpDown = $true
+    $pick.Font = Fnt 16; $pick.Width = Px 150
+    $pick.Margin = [System.Windows.Forms.Padding]::new(0, (Px 10), 0, (Px 6))
+    $start = (Get-Date).AddHours(1)
+    $start = $start.Date.AddMinutes([Math]::Ceiling($start.TimeOfDay.TotalMinutes / 15) * 15)
+    $pick.Value = $start
+
+    $quick = [System.Windows.Forms.FlowLayoutPanel]::new(); $quick.AutoSize = $true; $quick.WrapContents = $true
+    $quick.MaximumSize = [System.Drawing.Size]::new((Px 420), 0)
+    foreach ($q in @(@('30 min', 30), @('1 hour', 60), @('2 hours', 120), @('4 hours', 240), @('Tomorrow morning', -1))) {
+        $b = [System.Windows.Forms.Button]::new(); $b.Text = $q[0]; $b.Tag = $q[1]; $b.AutoSize = $true
+        $b.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 6), (Px 6))
+        $b.add_Click({
+            param($s, $e)
+            $m = [int]$s.Tag
+            $script:PausePick.Value = $(if ($m -lt 0) { Get-TomorrowMorning } else { (Get-Date).AddMinutes($m) })
+        })
+        $quick.Controls.Add($b)
+    }
+    $info = [System.Windows.Forms.Label]::new(); $info.AutoSize = $true; $info.ForeColor = Rgb 90 96 108
+    $info.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), 0, 0)
+
+    $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.FlowDirection = 'RightToLeft'; $btns.Dock = 'Fill'
+    $btns.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, 0)
+    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Turn off'; $ok.AutoSize = $true; $ok.DialogResult = 'OK'
+    $cancel = [System.Windows.Forms.Button]::new(); $cancel.Text = 'Cancel'; $cancel.AutoSize = $true; $cancel.DialogResult = 'Cancel'
+    $btns.Controls.Add($ok); $btns.Controls.Add($cancel)
+    $f.AcceptButton = $ok; $f.CancelButton = $cancel
+
+    $t.Controls.Add($head, 0, 0); $t.Controls.Add($pick, 0, 1); $t.Controls.Add($quick, 0, 2); $t.Controls.Add($info, 0, 3); $t.Controls.Add($btns, 0, 4)
+    $f.Controls.Add($t)
+
+    $script:PausePick = $pick; $script:PauseInfo = $info
+    $update = {
+        $u = Resolve-PausePick
+        $script:PauseInfo.Text = 'Back on {0} - in {1}. You will get a reminder a minute before.' -f (Format-When $u), (Format-Span ($u - (Get-Date)))
+    }
+    $pick.add_ValueChanged($update)
+    & $update
+
+    $script:SettingsOpen = $true
+    try { $r = $f.ShowDialog() } finally { $script:SettingsOpen = $false }
+    if ($r -eq [System.Windows.Forms.DialogResult]::OK) { Set-PauseUntil (Resolve-PausePick) }
+    $f.Dispose()
+}
+# The picker shows a time of day; if that time has already passed today, it means tomorrow.
+function Resolve-PausePick {
+    $u = (Get-Date).Date.Add($script:PausePick.Value.TimeOfDay)
+    if ($u -le (Get-Date).AddSeconds(30)) { $u = $u.AddDays(1) }
+    $u
+}

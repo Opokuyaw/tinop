@@ -1,0 +1,3 @@
+# Keep every file byte-for-byte as saved: no line-ending changes on check-in or check-out.
+# (Tinop caches its compiled break-screen code under a hash of the exact text.)
+* -text

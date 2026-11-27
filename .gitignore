@@ -1,0 +1,8 @@
+# Made by Install Tinop.cmd from the logo code each time it runs
+Tinop.ico
+
+# Leftovers that don't belong in history
+*.bak
+*.tmp
+Thumbs.db
+desktop.ini
