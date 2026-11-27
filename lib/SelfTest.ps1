@@ -51,6 +51,16 @@ Assert ((Format-Minutes 9.5) -eq '10' -and (Format-Minutes 75) -eq '1h 15') 'min
 Add-MovedMinutes 2; Assert ($script:Stats[$td.AddDays(-0).ToString('yyyy-MM-dd')].Moved -eq 11.5) 'adding minutes to today'
 $script:Stats[$td.ToString('yyyy-MM-dd')].Moved = $null; Add-MovedMinutes 3
 Assert ($script:Stats[$td.ToString('yyyy-MM-dd')].Moved -eq 3) 'a day from before counting starts counting from 0'
+# a snooze or skip doesn't make an unknown day's minutes known, and "unknown" survives saving and reading back
+$script:Stats[$td.ToString('yyyy-MM-dd')].Moved = $null; Add-Stat 'Snoozed'; Add-Stat 'Skipped'
+Assert ($null -eq $script:Stats[$td.ToString('yyyy-MM-dd')].Moved) 'snoozing or skipping keeps unknown minutes unknown'
+$back = Read-Stats
+Assert ($null -eq $back[$td.ToString('yyyy-MM-dd')].Moved -and $back[$td.AddDays(-1).ToString('yyyy-MM-dd')].Done -eq 6) 'unknown minutes stay unknown after saving and reading back'
+Assert ((Get-WeekSummary).MovedPartial) 'so Your week still says the minutes are counted from today on'
+# records an earlier version saved wrongly: breaks done but 0 minutes -> unknown; a day with no breaks keeps its 0
+$script:Stats[$td.ToString('yyyy-MM-dd')].Moved = 0.0; $script:Stats[$td.AddDays(-2).ToString('yyyy-MM-dd')] = @{ Done = 0; Skipped = 1; Snoozed = 2; Moved = 0.0 }; Save-Stats
+$back = Read-Stats
+Assert ($null -eq $back[$td.ToString('yyyy-MM-dd')].Moved -and $back[$td.AddDays(-2).ToString('yyyy-MM-dd')].Moved -eq 0) 'a wrongly saved 0 is repaired; a real 0 stays'
 Show-Week -NoShow
 Assert ($script:WeekForm -and $script:WeekData.Done -eq 13) 'the Your week window builds'
 $bmp = [System.Drawing.Bitmap]::new(380, 140); $gr = [System.Drawing.Graphics]::FromImage($bmp); Draw-WeekChart $gr 380 140; $gr.Dispose(); $bmp.Dispose()

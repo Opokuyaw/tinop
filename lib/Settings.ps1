@@ -139,8 +139,12 @@ function Read-Stats {
         try {
             $j = Get-Content -Path $StatsPath -Raw | ConvertFrom-Json
             foreach ($p in $j.PSObject.Properties) {
-                # Moved (minutes spent on breaks) is only known for days since it started being counted; $null before that
-                $mv = $(if ($p.Value.PSObject.Properties.Name -contains 'Moved') { [double]$p.Value.Moved } else { $null })
+                # Moved (minutes spent on breaks) is only known for days since it started being counted; $null before that.
+                # (A saved null must stay null: [double]$null would quietly turn "unknown" into 0.)
+                $mv = $(if ($null -ne $p.Value.Moved) { [double]$p.Value.Moved } else { $null })
+                # Breaks done but 0 minutes can't happen once minutes are counted (every finished break adds its
+                # minutes): it's a day from before counting began that an earlier version saved as 0. Back to unknown.
+                if ($mv -eq 0 -and [int]$p.Value.Done -gt 0) { $mv = $null }
                 $h[$p.Name] = @{ Done = [int]$p.Value.Done; Skipped = [int]$p.Value.Skipped; Snoozed = [int]$p.Value.Snoozed; Moved = $mv }
             }
         } catch { Write-Log "stats read: $_" }
@@ -148,8 +152,9 @@ function Read-Stats {
     $h
 }
 function Get-StatDay([string]$d) {
+    # a new day is counted from its start, so its minutes begin at 0; an older day keeps "unknown" (null)
+    # until a break actually finishes (Add-MovedMinutes) - a snooze or skip doesn't make the minutes known
     if (-not $script:Stats.ContainsKey($d)) { $script:Stats[$d] = @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0 } }
-    if ($null -eq $script:Stats[$d].Moved) { $script:Stats[$d].Moved = 0.0 }   # counting starts now for an older day
     $script:Stats[$d]
 }
 function Save-Stats { try { $script:Stats | ConvertTo-Json -Depth 4 | Set-Content -Path $StatsPath -Encoding UTF8 } catch { Write-Log "stats write: $_" } }
@@ -160,7 +165,7 @@ function Add-Stat([string]$Field) {
 }
 function Add-MovedMinutes([double]$minutes) {
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
-    $day.Moved = [Math]::Round([double]$day.Moved + $minutes, 1)
+    $day.Moved = [Math]::Round([double]$day.Moved + $minutes, 1)   # an unknown (null) day starts counting here, from 0
     Save-Stats
 }
 function Get-TodayStats {
