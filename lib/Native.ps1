@@ -151,14 +151,31 @@ public static class Mark {
         // Shapes shaded from c1 (top of each shape) to c2 (bottom) on a deep navy tile with a soft glow in c2.
         float k = s / 64f;
         g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        using (GraphicsPath bg = RoundRect(0, 0, s, s, 16 * k)) {
+        using (GraphicsPath bg = RoundRect(0, 0, s, s, (s <= 32 ? 15 : 16) * k)) {
             using (LinearGradientBrush b = new LinearGradientBrush(new PointF(s, 0), new PointF(0, s), Color.FromArgb(11, 22, 96), Color.FromArgb(18, 13, 36))) g.FillPath(b, bg);
-            if (s >= 32) {
+            if (s > 32) {
                 Region old = g.Clip; g.SetClip(bg);
                 Glow(g, 10 * k, 10 * k, 44 * k, 44 * k, Color.FromArgb(46, c2));
                 Glow(g, 16 * k, 53.5f * k, 32 * k, 9 * k, Color.FromArgb(160, c2));
                 g.Clip = old;
             }
+        }
+        // 32 px and smaller (the tray, small icons): the shapes reworked to sit on whole pixels at 16 px, with wider
+        // gaps so the dot stays apart from the head (brand\logo\tinop-mark-small.svg)
+        if (s <= 32) {
+            float hd = headDy, td = tailDy, ddy = dotDy;
+            using (Brush fill = Shade(9 + hd, 58 + td, k, c1, c2)) {
+                using (Pen pen = RoundPen(Color.White, 10 * k)) {
+                    pen.Brush = fill;
+                    g.DrawLines(pen, new PointF[] { P(12, 30 + hd, k), P(32, 14 + hd, k), P(52, 30 + hd, k) });
+                }
+                g.FillEllipse(fill, (32 - 4.5f) * k, (32 + ddy - 4.5f) * k, 9 * k, 9 * k);
+                using (Pen pill = RoundPen(Color.White, 12 * k)) {
+                    pill.Brush = fill;
+                    g.DrawLine(pill, P(32, 47 + td, k), P(32, 52 + td, k));
+                }
+            }
+            return;
         }
         // the shapes fill most of the tile, so draw them scaled up a little around the centre
         System.Drawing.Drawing2D.Matrix saved = g.Transform;
