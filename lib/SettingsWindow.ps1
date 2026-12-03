@@ -412,6 +412,11 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $mText = 'Less motion: no drifting lights, particles, confetti or moving figure'
     if ([string]$script:S.ReducedMotion -notin 'on', 'off') { $mText += $(if (Test-WindowsAnimOff) { ' (on, like Windows'' animation setting)' } else { ' (follows Windows'' animation setting)' }) }
     $c.Motion = & $chk $mText (Test-ReducedMotion); & $add $c.Motion $null
+    $eye = [System.Windows.Forms.FlowLayoutPanel]::new(); $eye.AutoSize = $true; $eye.WrapContents = $false; $eye.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
+    $c.Eye = & $chk 'Remind me to rest my eyes every' ([bool]$script:S.EyeBreaksOn); $c.Eye.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0)
+    $c.EyeMin = & $num 10 60 $script:S.EyeMinutes
+    $eyeL = [System.Windows.Forms.Label]::new(); $eyeL.Text = 'minutes (20 seconds looking far away)'; $eyeL.AutoSize = $true; $eyeL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
+    $eye.Controls.AddRange(@($c.Eye, $c.EyeMin, $eyeL)); & $add $eye $null
     # (habits-extra)
 
     # ---- Sounds & music
@@ -537,6 +542,8 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $wantStill = [bool]$c.Motion.Checked                     # left as Windows has it: keep following Windows
         if ([string]$script:S.ReducedMotion -notin 'on', 'off' -and $wantStill -eq (Test-WindowsAnimOff)) { $script:S.ReducedMotion = 'auto' }
         else { $script:S.ReducedMotion = $(if ($wantStill) { 'on' } else { 'off' }) }
+        $script:S.EyeBreaksOn       = [bool]$c.Eye.Checked
+        $script:S.EyeMinutes        = [int]$c.EyeMin.Value
         # (habits-save)
         $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
         $script:S.CalendarOn        = [bool]$c.CalOn.Checked

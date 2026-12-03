@@ -548,6 +548,17 @@ $script:S.ReducedMotion = 'on'; $script:FakeAnimOff = $false; Assert (Test-Reduc
 $script:S.ReducedMotion = 'auto'
 Assert ([SubNative]::AnimationsOn() -is [bool]) "Windows' animation setting can be read"
 
+# eye breaks: off by default; every 20 minutes, never near a stand-up or on a call
+Assert (-not $script:S.EyeBreaksOn) 'eye breaks are off until you turn them on'
+$script:S.EyeBreaksOn = $true; $script:S.EyeMinutes = 20; $script:S.IntervalMinutes = 60; $script:S.WarnSeconds = 30; $script:FakeBusy = ''; $script:FakeIdle = 0
+$script:Phase = 'Sitting'; Reset-Cycle; $script:LastToast = ''; $eyeBefore = [int](Get-TodayStats).Eye
+$script:EyeSat = 1195; Step-Tick 3; Assert ($script:LastToast -eq '') 'not before 20 minutes'
+Step-Tick 3; Assert ($script:LastToast -eq 'Rest your eyes' -and (Get-TodayStats).Eye -eq $eyeBefore + 1) 'after 20 minutes: rest your eyes (and it is counted)'
+$script:LastToast = ''; $script:EyeSat = 1199; $script:FakeBusy = 'call:Zoom'; Step-Tick 3; Assert ($script:LastToast -eq '') 'not on a call'
+$script:FakeBusy = ''; $script:EyeSat = 1199; $script:SatSeconds = 3600 - 100; Step-Tick 3; Assert ($script:LastToast -ne 'Rest your eyes') 'not just before a stand-up break'
+$script:S.EyeBreaksOn = $false; Reset-Cycle; Assert ($script:EyeSat -eq 0) 'a stand-up break starts the eye count again'
+$script:S.IntervalMinutes = 30; Reset-Cycle
+
 # updates: reading GitHub's answer about the latest release
 Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'
 Assert ($script:S.UpdateCheck) 'the daily update check is on by default'

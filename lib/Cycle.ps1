@@ -101,8 +101,23 @@ function Reset-Cycle {
     $script:SnoozesUsed = 0
     $script:TipShown = $false
     $script:HeldFor = ''
+    # eyes: every 20 minutes (or as set), 20 seconds looking far away - not near a stand-up break, not when busy
+    if ($script:S.EyeBreaksOn) {
+        $script:EyeSat += [Math]::Min($delta, 5)
+        if ($script:EyeEndAt -and (Get-Date) -ge $script:EyeEndAt) { $script:EyeEndAt = $null; Play-Soft }   # 20 seconds up: a soft sound, back to it
+        if ($script:EyeSat -ge [double]$script:S.EyeMinutes * 60 -and $script:Phase -eq 'Sitting' -and $rem -gt [double]$script:S.WarnSeconds + 120) {
+            $script:EyeSat = 0.0
+            if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting)) {
+                Add-Stat 'Eye'
+                Show-Toast 'Rest your eyes' 'Look at something far away - about 6 metres (20 feet) - for 20 seconds. I''ll chime when it''s time.' 20
+                Play-Soft
+                $script:EyeEndAt = (Get-Date).AddSeconds(20)
+            }
+        }
+    }
     $script:PulledMeeting = $null
     $script:NaturalTaken = $false; $script:LastFg = $null
+    $script:EyeSat = 0.0                                              # a stand-up break rests your eyes too
     if ($script:Phase -eq 'Warning') { Hide-Warning }
     if ($script:Phase -ne 'Break') { $script:Phase = 'Sitting' }
 }
@@ -229,6 +244,20 @@ function Invoke-Tick {
         }
     }
     $script:HeldFor = ''
+    # eyes: every 20 minutes (or as set), 20 seconds looking far away - not near a stand-up break, not when busy
+    if ($script:S.EyeBreaksOn) {
+        $script:EyeSat += [Math]::Min($delta, 5)
+        if ($script:EyeEndAt -and (Get-Date) -ge $script:EyeEndAt) { $script:EyeEndAt = $null; Play-Soft }   # 20 seconds up: a soft sound, back to it
+        if ($script:EyeSat -ge [double]$script:S.EyeMinutes * 60 -and $script:Phase -eq 'Sitting' -and $rem -gt [double]$script:S.WarnSeconds + 120) {
+            $script:EyeSat = 0.0
+            if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting)) {
+                Add-Stat 'Eye'
+                Show-Toast 'Rest your eyes' 'Look at something far away - about 6 metres (20 feet) - for 20 seconds. I''ll chime when it''s time.' 20
+                Play-Soft
+                $script:EyeEndAt = (Get-Date).AddSeconds(20)
+            }
+        }
+    }
     # halfway between breaks, a gentle health tip (unless it would land right before the heads-up, or you're busy)
     if ($script:S.TipsOn -and -not $script:TipShown -and $script:SatSeconds -ge $script:TargetSeconds / 2 -and $rem -gt [double]$script:S.WarnSeconds + 60 -and
         -not ($script:S.HoldWhenBusy -and (Get-BusyReason))) {
