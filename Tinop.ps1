@@ -105,6 +105,7 @@ Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $U
 [System.Windows.Forms.Application]::Run()
 
 $script:Clock.Stop()
+try { Save-Stats } catch {}          # the last few minutes of sitting time
 try { Stop-FolderMusic } catch {}
 $script:Tray.Visible = $false
 $script:Tray.Dispose()

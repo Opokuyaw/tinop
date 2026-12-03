@@ -342,6 +342,19 @@ if (Test-Path (Join-Path $script:FontDir 'Poppins-Regular.ttf')) {
     $fb.Dispose(); $fs.Dispose()
 }
 
+# sitting time, longest stretch, snooze hours: kept per day
+$keepStats = $script:Stats; $script:Stats = @{}
+Add-SittingTime 600 600; Add-SittingTime 300 900; Add-SittingTime 60 60
+$tday = Get-TodayStats
+Assert ([Math]::Round($tday.Sat, 1) -eq 16 -and $tday.Longest -eq 15) 'sitting minutes add up; the longest unbroken stretch is kept'
+Add-Stat 'Snoozed'; Assert ((Get-TodayStats).SnoozeHours[(Get-Date).Hour] -eq 1) 'a snooze is counted in its hour of the day'
+Save-Stats; $back = Read-Stats; $bd = $back[(Get-Date).ToString('yyyy-MM-dd')]
+Assert ([Math]::Round($bd.Sat, 1) -eq 16 -and $bd.Longest -eq 15 -and $bd.SnoozeHours[(Get-Date).Hour] -eq 1) 'sitting time and snooze hours survive saving and reading back'
+$script:Stats = @{ '2026-01-05' = @{ Done = 3; Skipped = 0; Snoozed = 1; Moved = $null } }
+$od = Get-StatDay '2026-01-05'
+Assert ($od.Sat -eq 0 -and $od.SnoozeHours.Count -eq 24 -and $od.Water -eq 0 -and $od.Done -eq 3) 'a day saved by an older version gets the new fields'
+$script:Stats = $keepStats; Save-Stats
+
 # calendar: reading a calendar link's file
 Assert (-not $script:S.CalendarOn -and (Test-CalendarOn) -eq $false) 'the calendar is off until a link is set'
 $ics = @"

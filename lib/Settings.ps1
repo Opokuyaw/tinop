@@ -149,7 +149,10 @@ function Read-Stats {
                 # Breaks done but 0 minutes can't happen once minutes are counted (every finished break adds its
                 # minutes): it's a day from before counting began that an earlier version saved as 0. Back to unknown.
                 if ($mv -eq 0 -and [int]$p.Value.Done -gt 0) { $mv = $null }
-                $h[$p.Name] = @{ Done = [int]$p.Value.Done; Skipped = [int]$p.Value.Skipped; Snoozed = [int]$p.Value.Snoozed; Moved = $mv }
+                $sh = [int[]]::new(24)
+                if ($p.Value.SnoozeHours) { $i = 0; foreach ($x in @($p.Value.SnoozeHours)) { if ($i -lt 24) { $sh[$i] = [int]$x }; $i++ } }
+                $h[$p.Name] = @{ Done = [int]$p.Value.Done; Skipped = [int]$p.Value.Skipped; Snoozed = [int]$p.Value.Snoozed; Moved = $mv
+                    Sat = [double]$p.Value.Sat; Longest = [double]$p.Value.Longest; SnoozeHours = $sh; Water = [int]$p.Value.Water; Eye = [int]$p.Value.Eye }
             }
         } catch { Write-Log "stats read: $_" }
     }
@@ -158,14 +161,30 @@ function Read-Stats {
 function Get-StatDay([string]$d) {
     # a new day is counted from its start, so its minutes begin at 0; an older day keeps "unknown" (null)
     # until a break actually finishes (Add-MovedMinutes) - a snooze or skip doesn't make the minutes known
-    if (-not $script:Stats.ContainsKey($d)) { $script:Stats[$d] = @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0 } }
-    $script:Stats[$d]
+    if (-not $script:Stats.ContainsKey($d)) { $script:Stats[$d] = New-StatDay }
+    $day = $script:Stats[$d]
+    foreach ($k in 'Sat', 'Longest', 'Water', 'Eye') { if (-not $day.ContainsKey($k)) { $day[$k] = 0 } }   # days saved by older versions
+    if (-not $day.SnoozeHours) { $day.SnoozeHours = [int[]]::new(24) }
+    $day
 }
-function Save-Stats { try { $script:Stats | ConvertTo-Json -Depth 4 | Set-Content -Path $StatsPath -Encoding UTF8 } catch { Write-Log "stats write: $_" } }
+# Per day: breaks done / skipped / snoozed, minutes on breaks (Moved), minutes sitting (Sat), the longest unbroken
+# sitting stretch in minutes (Longest), snoozes per hour of the day (SnoozeHours), glasses of water, eye breaks.
+function New-StatDay { @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0; Sat = 0.0; Longest = 0.0; SnoozeHours = [int[]]::new(24); Water = 0; Eye = 0 } }
+$script:StatsSavedAt = [DateTime]::MinValue
+function Save-Stats { $script:StatsSavedAt = [DateTime]::UtcNow; try { $script:Stats | ConvertTo-Json -Depth 4 | Set-Content -Path $StatsPath -Encoding UTF8 } catch { Write-Log "stats write: $_" } }
 function Add-Stat([string]$Field) {
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
     $day[$Field] = [int]$day[$Field] + 1
+    if ($Field -eq 'Snoozed') { $day.SnoozeHours[(Get-Date).Hour]++ }   # when in the day you snooze
     Save-Stats
+}
+# Sitting time, from the timer: $seconds just sat, $stretch = the current unbroken stretch so far (seconds).
+# Saved every 5 minutes (not every second), and whenever anything else is saved.
+function Add-SittingTime([double]$seconds, [double]$stretch) {
+    $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
+    $day.Sat = [Math]::Round([double]$day.Sat + $seconds / 60, 2)
+    if ($stretch / 60 -gt [double]$day.Longest) { $day.Longest = [Math]::Round($stretch / 60, 1) }
+    if (([DateTime]::UtcNow - $script:StatsSavedAt).TotalMinutes -ge 5 -and -not $script:Headless) { Save-Stats }
 }
 function Add-MovedMinutes([double]$minutes) {
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
@@ -174,7 +193,7 @@ function Add-MovedMinutes([double]$minutes) {
 }
 function Get-TodayStats {
     $d = (Get-Date).ToString('yyyy-MM-dd')
-    if ($script:Stats.ContainsKey($d)) { $script:Stats[$d] } else { @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0 } }
+    if ($script:Stats.ContainsKey($d)) { Get-StatDay $d } else { New-StatDay }
 }
 function Get-DayDone([datetime]$day) {
     $k = $day.ToString('yyyy-MM-dd')

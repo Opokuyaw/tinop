@@ -154,6 +154,7 @@ function Invoke-Tick {
     if ($script:MusicArmed) { $script:MusicArmed = $false; Request-FocusMusic 'start' }
 
     $script:SatSeconds += [Math]::Min($delta, 5)
+    Add-SittingTime ([Math]::Min($delta, 5)) $script:SatSeconds    # today's sitting time and longest stretch
     $rem = Get-Remaining
     # Your calendar: a meeting soon, and the break would land in it? Take it now instead, before the meeting
     # (once you've sat at least half your interval, and only if the break can finish before the meeting starts).
