@@ -54,7 +54,7 @@ Tinop is PowerShell 5.1 with WinForms and WPF, in one starting script and a `lib
 | `lib/` | The parts: timer and breaks, break screen, pop-ups, settings, tray, music, updates. |
 | `Install Tinop.cmd` | Installs this folder as Tinop for your user (and updates it after a change). |
 | `Build Setup.cmd` | Checks every file, runs the self-test, and builds `dist/TinopSetup-<version>.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php). |
-| `brand/` | The brand kit: logo files, colours, type, voice and the brand book. |
+| `brand/` | The brand identity: logo files, colours, type, voice, illustration, social, web, store and print files, and the brand guidelines PDF. |
 
 Run the self-test any time:
 

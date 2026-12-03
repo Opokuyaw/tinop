@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Tinop social post (1080 x 1080) and story (1080 x 1920, add &story=1).
+     Pick the words with the hash (#tip, #move) or add your own entry to POSTS below: kicker, title, body, figure pose. -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
+<style>
+  html, body { width: 100vw; height: 100vh; overflow: hidden; }
+  body { position: relative; padding: 7.4vw; display: flex; flex-direction: column; }
+  .layer { position: absolute; inset: 0; background-size: 9vw 9vw;
+           -webkit-mask-image: radial-gradient(circle at 100% 0, #000 0, transparent 55%); }
+  .text { position: relative; max-width: 62%; }
+  .kicker { font-size: 2.6vw; color: var(--ink-soft); }
+  h1 { margin-top: 2.4vw; font-size: 8.4vw; line-height: 1.08; font-weight: 600; letter-spacing: -.01em; }
+  p.body { margin-top: 3vw; font-size: 3.9vw; line-height: 1.4; color: var(--ink-soft); }
+  .figure { position: absolute; right: 5vw; bottom: 10vw; height: 54vw; }
+  .foot { margin-top: auto; position: relative; display: flex; align-items: center; justify-content: space-between; }
+  .foot img { height: 7.2vw; }
+  .foot span { font-size: 2.6vw; color: var(--ink-muted); }
+  /* story */
+  .story body { padding: 9vw 7.4vw; }
+  .story .text { max-width: none; margin-top: 18vw; }
+  .story h1 { font-size: 10vw; }
+  .story p.body { font-size: 4.6vw; }
+  .story .figure { position: relative; right: auto; bottom: auto; height: 70vw; align-self: center; margin-top: 12vw; }
+  .story .foot { flex-direction: column; gap: 3vw; margin-bottom: 6vw; }
+  .story .foot img { height: 9vw; }
+  .story .layer { -webkit-mask-image: radial-gradient(circle at 100% 0, #000 0, transparent 70%); }
+</style></head>
+<body class="brand-block">
+  <div class="layer pattern-gold"></div>
+  <div class="text">
+    <p class="kicker" id="kicker"></p>
+    <h1 id="title"></h1>
+    <p class="body" id="body"></p>
+  </div>
+  <img class="figure" id="figure" alt="">
+  <div class="foot">
+    <img src="../logo/tinop-lockup-horizontal-on-dark.svg" alt="Tinop">
+    <span>Free for Windows 10 and 11</span>
+  </div>
+<script>
+  const POSTS = {
+    tip:  { kicker: 'Health tip', title: 'The <nobr>20-20-20</nobr> rule', body: 'Every 20 minutes, look at something about 6 metres (20 feet) away for 20 seconds.', figure: 'look' },
+    move: { kicker: 'Stand-up break', title: 'Reach for the sky', body: 'Stretch both arms up high, hold for a breath, then lower them slowly.', figure: 'reach' }
+  };
+  const q = new URLSearchParams(location.hash.slice(1));
+  const key = Object.keys(POSTS).find(k => q.has(k)) || 'tip', p = POSTS[key];
+  if (q.get('story')) document.documentElement.classList.add('story');
+  document.getElementById('kicker').textContent = p.kicker;
+  document.getElementById('title').innerHTML = p.title;   // (titles may use <nobr> to keep words together)
+  document.getElementById('body').textContent = p.body;
+  document.getElementById('figure').src = `../illustration/tinop-figure-${p.figure}-on-dark.svg`;
+</script>
+</body></html>

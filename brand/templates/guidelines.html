@@ -1,0 +1,462 @@
+<!doctype html>
+<!-- Tinop brand guidelines: the source of brand\tinop-brand-guidelines.pdf (A4 landscape). Edit here, then run make-identity.ps1. -->
+<html lang="en-GB"><head><meta charset="utf-8"><title>Tinop brand guidelines</title><link rel="stylesheet" href="brand.css">
+<style>
+  @page { size: 297mm 210mm; margin: 0; }
+  html, body { background: #fff; color: var(--l-ink); }
+  .page { position: relative; width: 297mm; height: 210mm; overflow: hidden; padding: 18mm 20mm 20mm; break-after: page; }
+  .page:last-child { break-after: auto; }
+  .dark { background: var(--surface-0); color: var(--ink); }
+  .foot { position: absolute; left: 20mm; right: 20mm; bottom: 9mm; display: flex; justify-content: space-between; font-size: 7pt; color: var(--l-ink-muted); }
+  .dark .foot, .brand-block .foot { color: var(--ink-muted); }
+  .sec { font-size: 8pt; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--l-ink-muted); }
+  .dark .sec, .brand-block .sec { color: var(--ink-muted); }
+  h2 { font-size: 26pt; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; margin-top: 2mm; }
+  h3 { font-size: 11pt; font-weight: 600; margin-bottom: 1.5mm; }
+  p, li { font-size: 9.5pt; line-height: 1.5; }
+  .lead { font-size: 12pt; line-height: 1.5; color: var(--l-ink-soft); max-width: 150mm; margin-top: 4mm; }
+  .dark .lead { color: var(--ink-soft); }
+  .muted { color: var(--l-ink-muted); }
+  .dark .muted { color: var(--ink-muted); }
+  .brand-block .muted { color: var(--ink-soft); }
+  ul { padding-left: 4.5mm; }
+  .cols { display: grid; gap: 9mm; margin-top: 9mm; }
+  .c2 { grid-template-columns: 1fr 1fr; } .c3 { grid-template-columns: repeat(3, 1fr); } .c4 { grid-template-columns: repeat(4, 1fr); }
+  .card { border-radius: 4mm; padding: 6mm; background: var(--l-surface-0); }
+  .card.d { background: var(--surface-0); color: var(--ink); }
+  .card.n { background: linear-gradient(to bottom left, var(--tile-navy), var(--tile-plum)); color: var(--ink); }
+  .cap { font-size: 7.5pt; color: var(--l-ink-muted); margin-top: 2.5mm; line-height: 1.4; }
+  .d .cap, .n .cap { color: var(--ink-muted); }
+  .show { display: grid; place-items: center; height: 38mm; }
+  .show img { max-height: 100%; max-width: 100%; }
+  .big { font-size: 20pt; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; font-size: 9pt; padding: 2.2mm 3mm 2.2mm 0; border-bottom: .25mm solid var(--l-track); vertical-align: top; }
+  th { font-weight: 600; font-size: 8pt; color: var(--l-ink-muted); }
+  .x { position: relative; }
+  .x::after { content: "\2715"; position: absolute; right: 3mm; top: 2mm; font-size: 11pt; color: #c2361f; }
+  .ok { position: relative; }
+  .ok::after { content: "\2713"; position: absolute; right: 3mm; top: 2mm; font-size: 11pt; color: #1f7a37; }
+  /* swatches */
+  .sw { border-radius: 4mm; overflow: hidden; border: .25mm solid var(--l-track); }
+  .sw .chip { height: 30mm; }
+  .sw .chip.s { height: 16mm; }
+  .sw .meta { padding: 3mm 3.5mm; font-size: 7.5pt; line-height: 1.5; color: var(--l-ink-soft); }
+  .sw .meta b { display: block; font-size: 9pt; color: var(--l-ink); font-weight: 600; }
+  .contents li { list-style: none; display: flex; gap: 6mm; font-size: 11pt; padding: 2mm 0; border-bottom: .25mm solid var(--l-track); }
+  .contents li span:first-child { width: 10mm; color: var(--l-ink-muted); }
+  .figs { display: flex; justify-content: space-around; align-items: flex-end; }
+  .figs img { height: 44mm; }
+</style></head>
+<body>
+
+<!-- 1 cover -->
+<section class="page brand-block" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
+  <div class="pattern-gold" style="position:absolute;inset:0;background-size:12mm 12mm;-webkit-mask-image:radial-gradient(ellipse 55% 60% at 50% 48%,transparent 35%,#000 90%)"></div>
+  <img src="../logo/tinop-lockup-stacked-on-dark.svg" style="position:relative;height:62mm" alt="Tinop">
+  <p style="position:relative;font-size:15pt;color:var(--ink-soft);margin-top:9mm">Reminds you to stand up and move.</p>
+  <p style="position:relative;font-size:9pt;color:var(--ink-muted);margin-top:22mm;letter-spacing:.08em;text-transform:uppercase;font-weight:600">Brand guidelines - version 1.0 - December 2026</p>
+</section>
+
+<!-- 2 contents -->
+<section class="page">
+  <p class="sec">Contents</p><h2>Inside</h2>
+  <div class="cols c2" style="margin-top:12mm">
+    <ul class="contents">
+      <li><span>03</span><span>Purpose, promise and vision</span></li>
+      <li><span>04</span><span>Who it is for, and positioning</span></li>
+      <li><span>05</span><span>Personality and values</span></li>
+      <li><span>06</span><span>The mark</span></li>
+      <li><span>07</span><span>Logo versions</span></li>
+      <li><span>08</span><span>Lockups, clear space and size</span></li>
+      <li><span>09</span><span>Logo misuse</span></li>
+      <li><span>10</span><span>The three states</span></li>
+    </ul>
+    <ul class="contents">
+      <li><span>11</span><span>Colour: the brand</span></li>
+      <li><span>12</span><span>Colour: the interface</span></li>
+      <li><span>13</span><span>Typography</span></li>
+      <li><span>14</span><span>Voice</span></li>
+      <li><span>15</span><span>Illustration</span></li>
+      <li><span>16</span><span>Pattern and brand block</span></li>
+      <li><span>17</span><span>Shape and motion</span></li>
+      <li><span>18-19</span><span>In use</span></li>
+      <li><span>20</span><span>Files</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- 3 purpose -->
+<section class="page dark">
+  <p class="sec">Brand platform</p>
+  <div style="margin-top:14mm;display:grid;grid-template-columns:42mm 1fr;row-gap:12mm;column-gap:10mm;align-items:baseline">
+    <p class="sec" style="color:var(--gold-sun)">Purpose</p>
+    <p class="big">Help people who work at a computer sit less and move more, without nagging them.</p>
+    <p class="sec" style="color:var(--gold-sun)">Promise</p>
+    <p class="big">A minute for you, at the right moment.</p>
+    <p class="sec" style="color:var(--gold-sun)">Vision</p>
+    <p class="big">A world where getting up every half hour is as ordinary as saving your work.</p>
+  </div>
+  <p class="lead" style="margin-top:14mm;max-width:200mm">Nearly everyone knows they should get up more often. What gets in the way is not knowledge but attention: work pulls you in and an hour disappears. Tinop keeps an eye on the clock so you don't have to, and asks for a minute at a moment that suits you.</p>
+</section>
+
+<!-- 4 audience -->
+<section class="page">
+  <p class="sec">Brand platform</p><h2>Who it is for</h2>
+  <p class="lead">People who spend long days at a Windows PC: office and remote workers, developers, designers, writers, students, anyone whose work happens at a desk.</p>
+  <div class="cols c3">
+    <div class="card"><h3>What they want</h3><p>To feel better at the end of the day, without having to think about it.</p></div>
+    <div class="card"><h3>What gets in the way</h3><p>Focus, deadlines and calls. Most reminders interrupt at the worst moment, so people learn to ignore them.</p></div>
+    <div class="card"><h3>What they need from Tinop</h3><p>Fair warning, respect for their focus and meetings, one clear small thing to do, and no guilt when they skip.</p></div>
+  </div>
+  <div class="card n" style="margin-top:9mm;padding:8mm 9mm">
+    <p class="sec" style="color:var(--gold-sun)">Positioning</p>
+    <p style="font-size:12.5pt;line-height:1.5;margin-top:2mm">For people who sit at a Windows PC all day, <b style="font-weight:600">Tinop is the stand-up reminder that knows when not to interrupt.</b> Unlike timers and pop-ups that nag mid-sentence, it waits for calls, meetings and a natural pause, then tells you exactly what to do for a minute or two. It is free, private and runs entirely on your PC.</p>
+  </div>
+</section>
+
+<!-- 5 personality -->
+<section class="page">
+  <p class="sec">Brand platform</p><h2>Personality and values</h2>
+  <p class="lead">A kind friend who happens to know about backs and eyes.</p>
+  <div class="cols c2" style="grid-template-columns:1.1fr 1fr">
+    <table>
+      <tr><th>Tinop is</th><th>Tinop is not</th></tr>
+      <tr><td><b style="font-weight:600">Calm</b> - quiet until it matters, then clear</td><td class="muted">Sleepy or forgettable</td></tr>
+      <tr><td><b style="font-weight:600">Kind</b> - explains why, then lets you choose</td><td class="muted">Guilt-tripping or preachy</td></tr>
+      <tr><td><b style="font-weight:600">Playful</b> - one light touch per screen</td><td class="muted">Silly, loud or childish</td></tr>
+      <tr><td><b style="font-weight:600">Specific</b> - numbers, body parts, places</td><td class="muted">Vague ("take care of yourself")</td></tr>
+      <tr><td><b style="font-weight:600">Honest</b> - says what will really happen</td><td class="muted">Overpromising or medical</td></tr>
+    </table>
+    <div>
+      <h3>Values</h3>
+      <ol style="padding-left:5mm">
+        <li><b style="font-weight:600">Respect attention.</b> Interrupt as little as possible, never at the worst moment.</li>
+        <li><b style="font-weight:600">Kind, not guilty.</b> Encourage, celebrate, and let people skip without blame.</li>
+        <li><b style="font-weight:600">Private by default.</b> Settings, stats and calendar stay on the PC.</li>
+        <li><b style="font-weight:600">Honest and plain.</b> Everyday words. Health advice, never medicine.</li>
+        <li><b style="font-weight:600">Free and open.</b> Free to use, open source, so anyone can see what it does.</li>
+      </ol>
+      <h3 style="margin-top:6mm">Key messages</h3>
+      <p>1. It waits when you're busy. &nbsp; 2. It tells you exactly what to do. &nbsp; 3. It stays on your PC.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 6 the mark -->
+<section class="page">
+  <p class="sec">Logo</p><h2>The mark</h2>
+  <div style="display:grid;grid-template-columns:110mm 1fr;gap:16mm;margin-top:8mm;align-items:center">
+    <div style="position:relative;width:110mm;height:110mm">
+      <img src="../logo/tinop-mark.svg" style="width:110mm;height:110mm" alt="The Tinop mark">
+      <svg viewBox="0 0 64 64" style="position:absolute;inset:0;width:110mm;height:110mm">
+        <g stroke="#ffffff" stroke-opacity=".28" stroke-width=".12">
+          <path d="M8 0V64M16 0V64M24 0V64M32 0V64M40 0V64M48 0V64M56 0V64M0 8H64M0 16H64M0 24H64M0 32H64M0 40H64M0 48H64M0 56H64"/>
+        </g>
+      </svg>
+    </div>
+    <div>
+      <p class="lead" style="margin-top:0">A <b style="font-weight:600">T drawn as an arrow pointing up</b>: read it as "stand up". Three parts, which also hop in that order when the mark arrives.</p>
+      <table style="margin-top:7mm">
+        <tr><td style="width:28mm"><b style="font-weight:600">Head</b></td><td>The chevron: the arrow, pointing up. It becomes the pattern.</td></tr>
+        <tr><td><b style="font-weight:600">Dot</b></td><td>The person, or a moment's pause. It becomes the figure's head.</td></tr>
+        <tr><td><b style="font-weight:600">Stem</b></td><td>The upright T: standing tall. Round ends, like everything in Tinop.</td></tr>
+        <tr><td><b style="font-weight:600">Tile</b></td><td>Deep navy to plum, with the corner a quarter of the side. The mark's warm glow rises from below.</td></tr>
+      </table>
+      <p class="cap" style="margin-top:5mm">Drawn on a 64-unit grid (shown at 8 units). The app draws the same shapes in code, so the logo files and the tray icon always match.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 7 versions -->
+<section class="page">
+  <p class="sec">Logo</p><h2>Logo versions</h2>
+  <p class="lead">Pick the version by what the medium can reproduce, best first.</p>
+  <div class="cols c4" style="gap:6mm;margin-top:7mm">
+    <div class="card"><div class="show"><img src="../logo/tinop-mark.svg" style="height:34mm"></div><p class="cap"><b style="font-weight:600;color:var(--l-ink)">1 Full colour</b> - screens, the app, the web, full-colour print.</p></div>
+    <div class="card"><div class="show"><img src="../logo/tinop-mark-flat.svg" style="height:34mm"></div><p class="cap"><b style="font-weight:600;color:var(--l-ink)">2 Flat</b> - one navy, one gold. Print, stickers, embroidery.</p></div>
+    <div class="card"><div class="show" style="gap:3mm;grid-auto-flow:column"><img src="../logo/tinop-mark-onecolour-navy.svg" style="height:24mm"><img src="../logo/tinop-mark-onecolour-black.svg" style="height:24mm"></div><p class="cap"><b style="font-weight:600;color:var(--l-ink)">3 One colour</b> - the tile in one ink, shapes cut out. Stamps, single-ink print.</p></div>
+    <div class="card d"><div class="show" style="gap:5mm;grid-auto-flow:column"><img src="../logo/tinop-mark-onecolour-white.svg" style="height:24mm"><img src="../logo/tinop-glyph-gold.svg" style="height:22mm"></div><p class="cap"><b style="font-weight:600;color:var(--ink)">3 and 4 on dark</b> - white one-colour; the gold glyph, only on dark grounds.</p></div>
+  </div>
+  <div class="cols c4" style="gap:6mm;margin-top:6mm">
+    <div class="card"><div class="show" style="gap:5mm;grid-auto-flow:column"><img src="../logo/tinop-glyph-navy.svg" style="height:22mm"><img src="../logo/tinop-glyph-black.svg" style="height:22mm"></div><p class="cap"><b style="font-weight:600;color:var(--l-ink)">4 Glyph</b> - the shapes with no tile, one solid colour. Engraving, a sleeve, a favicon.</p></div>
+    <div class="card"><div class="show" style="gap:6mm;grid-auto-flow:column;align-items:end"><img src="../logo/tinop-mark-16.png" style="width:16px;height:16px;image-rendering:pixelated"><img src="../logo/tinop-mark-24.png" style="width:24px;height:24px"><img src="../logo/tinop-mark-32.png" style="width:32px;height:32px"></div><p class="cap"><b style="font-weight:600;color:var(--l-ink)">Small</b> - 32 px and below: whole pixels, wider gaps, no glow.</p></div>
+    <div class="card" style="grid-column:span 2"><h3 style="font-size:9.5pt">Rules</h3><ul><li>The full-colour mark always sits on its tile. Never the gold gradient on its own.</li><li>The glyph only in one solid colour; the gold glyph only on navy or dark grounds.</li><li>For app stores and installers use <b style="font-weight:600">tinop-mark-256.png</b> (512 or 1024 where asked).</li></ul></div>
+  </div>
+</section>
+
+<!-- 8 lockups -->
+<section class="page">
+  <p class="sec">Logo</p><h2>Lockups, clear space and size</h2>
+  <div class="cols c2" style="gap:7mm;margin-top:8mm">
+    <div class="card d"><div class="show" style="height:30mm"><img src="../logo/tinop-lockup-horizontal-on-dark.svg" style="height:20mm"></div><p class="cap">Horizontal, on dark: headers, documents, banners.</p></div>
+    <div class="card"><div class="show" style="height:30mm"><img src="../logo/tinop-lockup-horizontal-on-light.svg" style="height:20mm"></div><p class="cap">Horizontal, on light.</p></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:7mm;margin-top:7mm">
+    <div class="card d"><div class="show" style="height:44mm"><img src="../logo/tinop-lockup-stacked-on-dark.svg" style="height:40mm"></div><p class="cap">Stacked: covers and square spaces.</p></div>
+    <div class="card"><div class="show" style="height:44mm">
+      <div style="position:relative;width:26mm;height:26mm;outline:.3mm dashed #a0a4ae;outline-offset:6.5mm"><img src="../logo/tinop-mark.svg" style="width:26mm;height:26mm"></div></div>
+      <p class="cap">Clear space: a quarter of the tile on every side.</p></div>
+    <div class="card"><h3 style="font-size:9.5pt">How the lockup is built</h3>
+      <ul><li>The tile, a gap of a quarter tile, then <b style="font-weight:600">Tinop</b> in Poppins SemiBold.</li><li>Capitals half the tile high, centred on it.</li><li>The name is already outlined: use the files, never retype it next to the mark.</li><li>Smallest: the mark at 16 px on screen, 8 mm in print; the lockup 24 px or 10 mm high.</li><li>Write the name <b style="font-weight:600">Tinop</b>: never TINOP or tinop.</li></ul></div>
+  </div>
+</section>
+
+<!-- 9 misuse -->
+<section class="page">
+  <p class="sec">Logo</p><h2>Logo misuse</h2>
+  <p class="lead">The mark is only ever used as supplied. Don't:</p>
+  <div class="cols c3" style="gap:6mm;margin-top:7mm">
+    <div class="card x"><div class="show"><img src="../logo/tinop-mark.svg" style="height:30mm;transform:scaleX(1.5)"></div><p class="cap">Stretch or squash it.</p></div>
+    <div class="card x"><div class="show"><img src="../logo/tinop-mark.svg" style="height:30mm;transform:rotate(-18deg)"></div><p class="cap">Rotate it.</p></div>
+    <div class="card x"><div class="show"><img src="../logo/tinop-mark.svg" style="height:30mm;filter:hue-rotate(150deg)"></div><p class="cap">Recolour it, or swap the gold for other colours.</p></div>
+    <div class="card x"><div class="show"><img src="../logo/tinop-mark.svg" style="height:30mm;filter:drop-shadow(2mm 3mm 2mm rgba(0,0,0,.55))"></div><p class="cap">Add shadows, outlines or effects.</p></div>
+    <div class="card x" style="background:linear-gradient(120deg,#7a9a5a,#c9b48a 30%,#6a8fb8 55%,#d8a070 80%,#5a6a4a)"><div class="show"><img src="../logo/tinop-mark.svg" style="height:30mm"></div><p class="cap" style="color:#16181f">Put it on photos or busy backgrounds.</p></div>
+    <div class="card x"><div class="show"><img src="../logo/tinop-glyph-gold.svg" style="height:28mm"></div><p class="cap">Use the gold shapes without the tile on a light ground.</p></div>
+  </div>
+</section>
+
+<!-- 10 states -->
+<section class="page dark">
+  <p class="sec">Logo</p><h2>The three states</h2>
+  <p class="lead">In the tray the mark tells you where things stand. Three states, and only these. The tile stays navy in every one.</p>
+  <div class="cols c3" style="margin-top:12mm">
+    <div class="card" style="background:var(--surface-1)"><div class="show" style="height:46mm"><img src="../logo/tinop-mark.svg" style="height:40mm"></div><h3 style="margin-top:4mm">On</h3><p class="muted">gold-sun to gold-amber. Tinop is counting down to the next break.</p></div>
+    <div class="card" style="background:var(--surface-1)"><div class="show" style="height:46mm"><img src="../logo/tinop-mark-break-soon.svg" style="height:40mm"></div><h3 style="margin-top:4mm">Break soon</h3><p class="muted">signal-coral to signal-red. The next break is under 5 minutes away.</p></div>
+    <div class="card" style="background:var(--surface-1)"><div class="show" style="height:46mm"><img src="../logo/tinop-mark-paused.svg" style="height:40mm"></div><h3 style="margin-top:4mm">Paused</h3><p class="muted">paused-light to paused-dark. Turned off, or outside active hours.</p></div>
+  </div>
+</section>
+
+<!-- 11 colour: brand -->
+<section class="page">
+  <p class="sec">Colour</p><h2>The brand colours</h2>
+  <p class="lead">Deep navy and warm gold: a sunrise over a night sky. Gold belongs to the mark, brand blocks and focus rings; never buttons, body text or charts.</p>
+  <div class="cols" id="brandSw" style="grid-template-columns:repeat(5,1fr);gap:5mm;margin-top:8mm"></div>
+  <p class="cap" style="margin-top:6mm">CMYK values are straight conversions from the screen colours, a starting point only: ask the printer for a proof, and use the flat mark in print.</p>
+</section>
+
+<!-- 12 colour: interface -->
+<section class="page">
+  <p class="sec">Colour</p><h2>The interface colours</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10mm;margin-top:6mm">
+    <div>
+      <h3>Dark is home</h3>
+      <p class="muted">The app is dark. The light theme is for documents, the website and GitHub, with the same roles.</p>
+      <div style="display:flex;height:12mm;border-radius:3mm;overflow:hidden;margin-top:4mm;border:.25mm solid var(--l-track)">
+        <div style="flex:60;background:#12141a"></div><div style="flex:22;background:#20232b"></div><div style="flex:10;background:#eceef2"></div><div style="flex:5;background:#34c759"></div><div style="flex:3;background:linear-gradient(#f8dc3a,#e8821e)"></div>
+      </div>
+      <p class="cap">Roughly how much of each: grounds, panels, text, the one action, a touch of gold.</p>
+      <div class="cols" id="uiSw" style="grid-template-columns:repeat(4,1fr);gap:3mm;margin-top:5mm"></div>
+    </div>
+    <div>
+      <h3>One action colour</h3>
+      <p class="muted">Green marks the single main thing to do. Text on it is always dark (8.3:1), never white (2.2:1).</p>
+      <div style="display:flex;gap:3mm;margin-top:4mm">
+        <span style="background:#34c759;color:#12141a;font-weight:600;font-size:10pt;padding:3mm 6mm;border-radius:14px">Stand up now</span>
+        <span style="background:#2a2e38;color:#eceef2;font-weight:600;font-size:10pt;padding:3mm 6mm;border-radius:14px">Snooze 5 min</span>
+      </div>
+      <h3 style="margin-top:7mm">Break accents</h3>
+      <p class="muted">Each break picks one of six, so breaks don't blur together. Only on the dark break screen.</p>
+      <div style="display:flex;gap:2mm;margin-top:3mm" id="breakSw"></div>
+      <h3 style="margin-top:7mm">Warnings say it in words</h3>
+      <p class="muted">signal-text, always with a word. Colour is never the only signal. Body text keeps at least 4.5:1 in both themes.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 13 type -->
+<section class="page">
+  <p class="sec">Typography</p><h2>Poppins</h2>
+  <div style="display:grid;grid-template-columns:95mm 1fr;gap:14mm;margin-top:6mm">
+    <div>
+      <p style="font-size:110pt;font-weight:600;line-height:1;letter-spacing:-.02em">Aa</p>
+      <p style="font-size:10pt;margin-top:4mm;line-height:1.7">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 : - ( ) . , ! ?</p>
+      <p class="cap" style="margin-top:5mm">Two weights: <b style="font-weight:600">600 SemiBold</b> for anything bold (softer than 700), 400 Regular for reading. Tinop carries its own copy (SIL Open Font Licence); on the web load it from Google Fonts. Segoe UI is the fallback.</p>
+    </div>
+    <table>
+      <tr><th style="width:30mm">Style</th><th>Sample</th><th style="width:28mm">Size / weight</th></tr>
+      <tr><td>clock</td><td style="font-size:30pt;font-weight:600;line-height:1">1:42</td><td>68 / 600</td></tr>
+      <tr><td>title</td><td style="font-size:20pt;font-weight:600;letter-spacing:-.01em">Time ketch, Tinop!</td><td>46 / 600</td></tr>
+      <tr><td>activity</td><td style="font-size:12pt">Do 10 calf raises: up on your toes, then slowly down.</td><td>23 / 400</td></tr>
+      <tr><td>kicker</td><td><span class="kicker" style="font-size:8pt">Stand-up break</span></td><td>14 / 600, 0.08em</td></tr>
+      <tr><td>panel-title</td><td style="font-size:12pt;font-weight:600">Stand-up in 0:42</td><td>21 / 600</td></tr>
+      <tr><td>body</td><td>I will remind you to stand every 30 min.</td><td>14 / 400</td></tr>
+      <tr><td>caption</td><td style="font-size:8pt;font-weight:600">Breaks done</td><td>12 / 600</td></tr>
+    </table>
+  </div>
+  <p class="cap" style="margin-top:6mm">Sentence case everywhere except the kicker. Digits for numbers, a colon for time (0:42), "min" for minutes, tabular figures where they count down. Sizes in pixels, as used in the app.</p>
+</section>
+
+<!-- 14 voice -->
+<section class="page">
+  <p class="sec">Voice</p><h2>How Tinop talks</h2>
+  <p class="lead">Short, warm and specific. It asks for a minute, says why in one line, and thanks you after.</p>
+  <div class="cols c2" style="gap:7mm;margin-top:7mm">
+    <div class="card ok"><h3>Say</h3>
+      <p>"Roll your shoulders backwards 10 times, then forwards 10 times."</p>
+      <p style="margin-top:2mm">"Skip it? Your back and legs need these breaks."</p>
+      <p style="margin-top:2mm">"Break waiting - your mic or camera is in use."</p>
+      <p style="margin-top:2mm">"Nice work! That is 5 stand-up breaks today."</p></div>
+    <div class="card x"><h3>Don't say</h3>
+      <p class="muted">"Take care of your health!" (vague)</p>
+      <p class="muted" style="margin-top:2mm">"You've been lazy - get up now!!" (guilt, shouting)</p>
+      <p class="muted" style="margin-top:2mm">"Oops! Something went wrong" (no "Oops", say what happened)</p>
+      <p class="muted" style="margin-top:2mm">"Prevents back pain" (a medical promise)</p></div>
+  </div>
+  <div class="cols c4" style="gap:5mm;margin-top:7mm">
+    <div><h3 style="font-size:9.5pt">Plain and short</h3><p class="muted">One idea per sentence. Lead with what to do.</p></div>
+    <div><h3 style="font-size:9.5pt">"You" and "I"</h3><p class="muted">Tinop speaks as "I", to "you". Never "the user".</p></div>
+    <div><h3 style="font-size:9.5pt">Playful at the edges</h3><p class="muted">One light touch per screen. "Time ketch, Tinop!" only on the break screen.</p></div>
+    <div><h3 style="font-size:9.5pt">Mechanics</h3><p class="muted">British spelling. No emoji. A spaced hyphen for a pause, no em dashes.</p></div>
+  </div>
+</section>
+
+<!-- 15 illustration -->
+<section class="page dark">
+  <p class="sec">Illustration</p><h2>The figure</h2>
+  <p class="lead">The moving figure from the break screen is Tinop's only illustration. Its head is the gold dot from the mark.</p>
+  <div class="figs" style="margin-top:12mm">
+    <img src="../illustration/tinop-figure-stand-on-dark.svg"><img src="../illustration/tinop-figure-reach-on-dark.svg"><img src="../illustration/tinop-figure-march-on-dark.svg"><img src="../illustration/tinop-figure-squat-on-dark.svg"><img src="../illustration/tinop-figure-open-on-dark.svg"><img src="../illustration/tinop-figure-balance-on-dark.svg"><img src="../illustration/tinop-figure-look-on-dark.svg"><img src="../illustration/tinop-figure-lunge-on-dark.svg">
+  </div>
+  <div class="cols c3" style="margin-top:10mm">
+    <div><h3>Built from round strokes</h3><p class="muted">One stroke width, round ends, a solid round head. No faces, hands, clothes or outlines: anyone can be the figure.</p></div>
+    <div><h3>Always doing a real move</h3><p class="muted">Each pose is a move from a break: stand, reach, march, squat, open, balance, look, lunge. Show what the words say.</p></div>
+    <div><h3>Two colourways</h3><p class="muted">On dark: ink body, gold-flat head. On light: dark ink body, gold-amber head. A soft glow underfoot, in the head's colour.</p></div>
+  </div>
+</section>
+
+<!-- 16 pattern -->
+<section class="page">
+  <p class="sec">Graphic elements</p><h2>Pattern and brand block</h2>
+  <div class="cols c2" style="gap:7mm;margin-top:7mm">
+    <div><img src="../pattern/tinop-pattern-dark.png" style="width:100%;height:62mm;object-fit:cover;border-radius:4mm"><p class="cap">The brand block: the tile's navy-to-plum gradient, the warm glow rising from below, and gold chevrons at 16%.</p></div>
+    <div><img src="../pattern/tinop-pattern-light.png" style="width:100%;height:62mm;object-fit:cover;border-radius:4mm;border:.25mm solid var(--l-track)"><p class="cap">On light pages: navy chevrons at 8%.</p></div>
+  </div>
+  <div class="cols c3" style="margin-top:8mm">
+    <div><h3>Rising chevrons</h3><p class="muted">The head of the mark, repeated and offset so the rows climb. Repeat the tile; scale it as a whole.</p></div>
+    <div><h3>Quiet behind content</h3><p class="muted">Fade the pattern away where words or the logo sit, so it frames rather than competes.</p></div>
+    <div><h3>Never</h3><p class="muted">Recolour the chevrons, raise their strength, rotate them, or put the pattern inside the logo's tile.</p></div>
+  </div>
+</section>
+
+<!-- 17 shape and motion -->
+<section class="page">
+  <p class="sec">Shape and motion</p><h2>Rounded, flat, rising</h2>
+  <div class="cols c2" style="gap:12mm;margin-top:8mm">
+    <div>
+      <h3>Shape</h3>
+      <div style="display:flex;gap:4mm;align-items:flex-end;margin-top:3mm">
+        <div style="text-align:center"><div style="width:22mm;height:16mm;background:var(--l-surface-2);border-radius:2mm"></div><p class="cap">window 8</p></div>
+        <div style="text-align:center"><div style="width:22mm;height:12mm;background:var(--l-surface-2);border-radius:3.7mm"></div><p class="cap">button 14</p></div>
+        <div style="text-align:center"><div style="width:16mm;height:16mm;background:var(--tile-navy);border-radius:4mm"></div><p class="cap">tile 16</p></div>
+        <div style="text-align:center"><div style="width:22mm;height:7mm;background:var(--l-surface-2);border-radius:99mm"></div><p class="cap">pill</p></div>
+        <div style="text-align:center"><div style="width:6mm;height:16mm;background:var(--amber-deep);border-radius:1mm 1mm 0 0"></div><p class="cap">bar 4</p></div>
+      </div>
+      <ul style="margin-top:5mm">
+        <li>Rounded, never sharp. Radii in pixels, as in the app.</li>
+        <li>Flat: no drop shadows. Depth comes from surface steps, and glow belongs only to the mark and the break ring.</li>
+        <li>Spacing in steps of 4: 4, 8, 12, 16, 20, 24, 32.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Motion</h3>
+      <ul>
+        <li><b style="font-weight:600">The hop.</b> When the mark arrives, head, then dot, then stem rise 6 px and settle, about 90-160 ms apart.</li>
+        <li><b style="font-weight:600">Ease out.</b> Things arrive quickly and settle: panels slide up 40 px and fade in over 340 ms.</li>
+        <li><b style="font-weight:600">Breathe.</b> The glow behind the break ring grows for 4 seconds and shrinks for 4.</li>
+        <li><b style="font-weight:600">Celebrate once.</b> Confetti and a drawn check when a break is done, nothing more.</li>
+        <li><b style="font-weight:600">Respect stillness.</b> Everything stops when its window closes, and stays still for people who ask for less motion.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 18 in use: social and web -->
+<section class="page">
+  <p class="sec">In use</p><h2>Social and web</h2>
+  <div style="display:grid;grid-template-columns:1.55fr 1fr;gap:7mm;margin-top:6mm">
+    <div style="display:grid;gap:4mm">
+      <img src="../social/tinop-banner-x-1500x500.png" style="width:100%;border-radius:2mm">
+      <img src="../social/tinop-social-preview.png" style="width:100%;border-radius:2mm">
+      <p class="cap" style="margin-top:0">Banners keep everything inside the area sites never crop. The link preview is 1280 x 640.</p>
+    </div>
+    <div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4mm">
+        <img src="../social/tinop-post-tip-1080.png" style="width:100%;border-radius:2mm">
+        <img src="../social/tinop-post-move-1080.png" style="width:100%;border-radius:2mm">
+        <img src="../social/tinop-avatar-dark.png" style="width:100%;border-radius:50%">
+        <div style="display:grid;place-items:center;gap:2mm;grid-auto-flow:column;align-items:end">
+          <img src="../web/icon-192.png" style="width:20mm"><img src="../web/favicon.svg" style="width:8mm">
+        </div>
+      </div>
+      <p class="cap">Posts: a kicker, a short title, one line of detail and a figure doing the move. Profile pictures survive a circle crop. Icons and a manifest for the website.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 19 in use: print and store -->
+<section class="page">
+  <p class="sec">In use</p><h2>Print, store and email</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr 0.75fr;gap:7mm;margin-top:6mm;align-items:start">
+    <div style="display:grid;gap:4mm">
+      <img src="../print/tinop-business-card-front.png" style="width:100%;border-radius:1.5mm">
+      <img src="../print/tinop-business-card-back.png" style="width:100%;border-radius:1.5mm;border:.25mm solid var(--l-track)">
+      <p class="cap" style="margin-top:0">Business card, 85 x 55 mm (PDF with 3 mm bleed).</p>
+    </div>
+    <div style="display:grid;gap:4mm">
+      <img src="../store/tinop-store-poster-art-1440x2160.png" style="width:52%;justify-self:start;border-radius:2mm;float:left">
+      <img src="../email/tinop-email-signature.png" style="width:100%;border:.25mm solid var(--l-track);border-radius:2mm">
+      <p class="cap" style="margin-top:0">Store poster art, and the email signature.</p>
+    </div>
+    <div>
+      <img src="../print/tinop-letterhead-a4.png" style="width:100%;border:.25mm solid var(--l-track)">
+      <p class="cap">A4 letterhead. Stickers are in the print folder too.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 20 files -->
+<section class="page brand-block">
+  <p class="sec">Files</p><h2>Where everything is</h2>
+  <p class="lead" style="color:var(--ink-soft)">All in the <b style="font-weight:600">brand</b> folder of the Tinop repository, with the fonts beside it. Two scripts rebuild every file, so they always match.</p>
+  <div class="cols c4" style="gap:6mm;margin-top:8mm">
+    <div><h3>logo</h3><p class="muted">Every version of the mark and the lockups, SVG and PNG, and the Windows icon.</p></div>
+    <div><h3>illustration, pattern</h3><p class="muted">The figure in eight poses, both colourways. The pattern tiles.</p></div>
+    <div><h3>social, web, store</h3><p class="muted">Banners, posts, stories, profile pictures, favicons, store art.</p></div>
+    <div><h3>print, email</h3><p class="muted">Business card, letterhead, stickers (PDF), the email signature.</p></div>
+    <div><h3>templates</h3><p class="muted">The editable pages behind every picture and PDF.</p></div>
+    <div><h3>make-logos.ps1, make-identity.ps1</h3><p class="muted">Rebuild the logos, then everything else, from one set of shapes.</p></div>
+    <div><h3>brand-book.md, strategy.md, voice.md</h3><p class="muted">The rules, the platform and the voice in plain text.</p></div>
+    <div><h3>tokens.json, palette.css</h3><p class="muted">Colours, type, spacing and radii, for code and the web.</p></div>
+  </div>
+  <p style="position:absolute;left:20mm;bottom:18mm;font-size:8pt;color:var(--ink-muted)">Tinop is made by Emmanuel Opoku Aboagye and released under the MIT licence. Poppins is under the SIL Open Font Licence 1.1.</p>
+</section>
+
+<script>
+  // Swatches: name, hex, note. CMYK is a straight conversion (see the note on the page).
+  function rgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+  function cmyk(h) {
+    const [r, g, b] = rgb(h).map(v => v / 255), k = 1 - Math.max(r, g, b);
+    if (k >= 1) return '0 0 0 100';
+    return [r, g, b].map(v => Math.round((1 - v - k) / (1 - k) * 100)).concat(Math.round(k * 100)).join(' ');
+  }
+  function sw(el, list, small) {
+    document.getElementById(el).innerHTML = list.map(([n, h, note]) =>
+      `<div class="sw"><div class="chip${small ? ' s' : ''}" style="background:${h}"></div><div class="meta"><b>${n}</b>${h.toUpperCase()}${small ? '' : `<br>RGB ${rgb(h).join(' ')}<br>CMYK ${cmyk(h)}`}${note ? `<br>${note}` : ''}</div></div>`).join('');
+  }
+  sw('brandSw', [
+    ['tile-navy', '#0b1660', 'The tile, brand blocks'], ['tile-plum', '#120d24', 'The tile\'s far corner'],
+    ['gold-sun', '#f8dc3a', 'Top of the gold'], ['gold-amber', '#e8821e', 'Bottom of the gold, the glow'], ['gold-flat', '#f0af2c', 'The one gold for print']]);
+  sw('uiSw', [['surface-0', '#12141a'], ['surface-1', '#20232b'], ['surface-2', '#2a2e38'], ['ink', '#eceef2'],
+    ['ink-muted', '#969ca8'], ['action', '#34c759'], ['signal-text', '#ff966e'], ['amber-deep', '#c4840e']], true);
+  document.getElementById('breakSw').innerHTML = ['#34c759', '#0a84ff', '#ff9f0a', '#bf5af2', '#ff375f', '#64d2ff']
+    .map(c => `<div style="flex:1;height:12mm;border-radius:3mm;background:${c}"></div>`).join('');
+  // page numbers
+  document.querySelectorAll('.page').forEach((p, i) => {
+    if (i === 0) return;
+    const f = document.createElement('div'); f.className = 'foot';
+    f.innerHTML = `<span>Tinop brand guidelines</span><span>${String(i + 1).padStart(2, '0')}</span>`;
+    p.appendChild(f);
+  });
+</script>
+</body></html>

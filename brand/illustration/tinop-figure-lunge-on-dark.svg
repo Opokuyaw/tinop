@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160" role="img" aria-label="Tinop figure: lunge">
+  <!-- The Tinop figure (lunge), as drawn on the break screen. Made by brand\make-identity.ps1. -->
+  <defs><radialGradient id="ground"><stop offset="0" stop-color="#F0AF2C" stop-opacity="0.35"/><stop offset="1" stop-color="#F0AF2C" stop-opacity="0"/></radialGradient></defs>
+  <ellipse cx="60" cy="152" rx="35" ry="5" fill="url(#ground)"/>
+  <g transform="translate(60 99.5)" stroke="#ECEEF2" stroke-width="7" stroke-linecap="round" fill="none"><g transform="translate(-4 0) rotate(35)"><line y2="28"/><g transform="translate(0 28) rotate(-45)"><line y2="28"/></g></g><g transform="translate(4 0) rotate(-35)"><line y2="28"/><g transform="translate(0 28) rotate(45)"><line y2="28"/></g></g><g transform="rotate(0)"><line y2="-36"/><g transform="translate(0 -38) rotate(0)"><circle cy="-14" r="11" fill="#F0AF2C" stroke="none"/></g><g transform="translate(0 -34) rotate(24)"><line y2="24"/><g transform="translate(0 24) rotate(0)"><line y2="22"/></g></g><g transform="translate(0 -34) rotate(-24)"><line y2="24"/><g transform="translate(0 24) rotate(0)"><line y2="22"/></g></g></g></g>
+</svg>

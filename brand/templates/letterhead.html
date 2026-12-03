@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Tinop letterhead, A4. Print it blank, or type the letter into the .body block below before running make-identity.ps1. -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
+<style>
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff; }
+  .page { position: relative; width: 210mm; height: 297mm; overflow: hidden; color: var(--l-ink); }
+  header { position: absolute; left: 20mm; right: 20mm; top: 16mm; display: flex; align-items: center; justify-content: space-between; }
+  header img { height: 11mm; }
+  header p { font-size: 8pt; color: var(--l-ink-muted); }
+  .body { position: absolute; left: 25mm; right: 25mm; top: 50mm; bottom: 40mm; font-size: 10.5pt; line-height: 1.55; color: var(--l-ink); }
+  footer { position: absolute; left: 20mm; right: 20mm; bottom: 14mm; display: flex; justify-content: space-between;
+           font-size: 7.5pt; color: var(--l-ink-muted); border-top: .3mm solid var(--l-track); padding-top: 3mm; }
+  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 6mm; }
+  .band .layer { position: absolute; inset: 0; background-size: 5mm 5mm; }
+</style></head>
+<body>
+  <div class="page">
+    <header>
+      <img src="../logo/tinop-lockup-horizontal-on-light.svg" alt="Tinop">
+      <p>Reminds you to stand up and move.</p>
+    </header>
+    <div class="body"></div>
+    <footer><span>Tinop - github.com/Opokuyaw/tinop</span><span>Made by Emmanuel Opoku Aboagye</span></footer>
+    <div class="band brand-block"><div class="layer pattern-gold"></div></div>
+  </div>
+</body></html>

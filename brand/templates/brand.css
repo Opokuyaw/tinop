@@ -1,0 +1,27 @@
+/* Tinop - shared styles for the identity templates (brand\templates). Colours from brand\tokens.json.
+   Fonts come from the app's own copy of Poppins, so pages draw the same on every PC, online or not. */
+@font-face { font-family: Poppins; font-weight: 400; src: url("../../fonts/Poppins-Regular.ttf") format("truetype"); }
+@font-face { font-family: Poppins; font-weight: 600; src: url("../../fonts/Poppins-SemiBold.ttf") format("truetype"); }
+:root {
+  --tile-navy: #0b1660; --tile-plum: #120d24;
+  --gold-sun: #f8dc3a; --gold-amber: #e8821e; --gold-flat: #f0af2c;
+  --surface-0: #12141a; --surface-1: #20232b; --surface-2: #2a2e38; --track: #343842;
+  --ink: #eceef2; --ink-soft: #c9cdd6; --ink-muted: #969ca8;
+  --l-surface-0: #f4f5f8; --l-surface-1: #ffffff; --l-surface-2: #eceef3; --l-track: #d8dbe3;
+  --l-ink: #16181f; --l-ink-soft: #3a3f4b; --l-ink-muted: #5a6070;
+  --action: #34c759; --on-action: #12141a; --amber-deep: #c4840e;
+  --font: Poppins, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { font-family: var(--font); -webkit-print-color-adjust: exact; print-color-adjust: exact; text-rendering: geometricPrecision; }
+img { display: block; }
+/* The brand block: the tile's own gradient (navy top right to plum bottom left), with the mark's warm glow rising from below. */
+.brand-block {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 108%, rgba(232, 130, 30, .22), rgba(232, 130, 30, 0) 70%),
+    linear-gradient(to bottom left, var(--tile-navy), var(--tile-plum));
+  color: var(--ink);
+}
+.pattern-gold { background-image: url("../pattern/tinop-pattern-tile-gold.svg"); background-repeat: repeat; }
+.pattern-navy { background-image: url("../pattern/tinop-pattern-tile-navy.svg"); background-repeat: repeat; }
+.kicker { font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }

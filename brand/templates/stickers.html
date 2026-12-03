@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Tinop sticker sheet, A4. Each sticker has a 2 mm white edge; the grey dashed line is where to cut
+     (tell the printer it is the cut line, or ask for kiss-cut stickers). -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
+<style>
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff; }
+  .page { position: relative; width: 210mm; height: 297mm; padding: 18mm 16mm; color: var(--l-ink); }
+  h1 { font-size: 11pt; font-weight: 600; }
+  .note { font-size: 8pt; color: var(--l-ink-muted); margin-top: 1mm; }
+  .grid { margin-top: 10mm; display: flex; flex-wrap: wrap; gap: 8mm 6mm; align-items: center; }
+  .st { outline: .25mm dashed #a0a4ae; outline-offset: 0; padding: 2mm; background: #fff; display: grid; place-items: center; }
+  .round { border-radius: 50%; }
+  .tileCut { border-radius: 9mm; }
+  .pill { border-radius: 99mm; }
+  .mark60 img { width: 54mm; height: 54mm; }
+  .mark36 img { width: 32mm; height: 32mm; }
+  .tileCut.mark36 { border-radius: 6mm; }
+  .glyph { width: 44mm; height: 44mm; }
+  .glyph .in { width: 40mm; height: 40mm; border-radius: 50%; display: grid; place-items: center; }
+  .glyph img { width: 26mm; height: 26mm; }
+  .lock .in { height: 26mm; padding: 0 9mm; border-radius: 99mm; display: flex; align-items: center; }
+  .lock img { height: 13mm; }
+  .fig { border-radius: 10mm; }
+  .fig .in { width: 50mm; height: 66mm; border-radius: 8mm; display: grid; place-items: center; }
+  .fig img { height: 58mm; }
+</style></head>
+<body>
+  <div class="page">
+    <h1>Tinop stickers</h1>
+    <p class="note">Cut along the dashed lines. Each sticker keeps a 2 mm white edge.</p>
+    <div class="grid">
+      <div class="st tileCut mark60"><img src="../logo/tinop-mark.svg" alt=""></div>
+      <div class="st tileCut mark60"><img src="../logo/tinop-mark-flat.svg" alt=""></div>
+      <div class="st round glyph"><div class="in brand-block"><img src="../logo/tinop-glyph-gold.svg" alt=""></div></div>
+      <div class="st pill lock"><div class="in brand-block"><img src="../logo/tinop-lockup-horizontal-on-dark.svg" alt=""></div></div>
+      <div class="st tileCut mark36"><img src="../logo/tinop-mark.svg" alt=""></div>
+      <div class="st tileCut mark36"><img src="../logo/tinop-mark.svg" alt=""></div>
+      <div class="st fig"><div class="in brand-block"><img src="../illustration/tinop-figure-reach-on-dark.svg" alt=""></div></div>
+      <div class="st fig"><div class="in brand-block"><img src="../illustration/tinop-figure-march-on-dark.svg" alt=""></div></div>
+      <div class="st fig"><div class="in brand-block"><img src="../illustration/tinop-figure-balance-on-dark.svg" alt=""></div></div>
+      <div class="st pill lock"><div class="in" style="background:#fff;border:.3mm solid #d8dbe3"><img src="../logo/tinop-lockup-horizontal-on-light.svg" alt=""></div></div>
+    </div>
+  </div>
+</body></html>

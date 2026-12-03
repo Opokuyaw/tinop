@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Tinop app icons for the web and stores. #<kind>&s=<size in pixels>
+     tile: the mark on its tile, transparent around it.  full: the tile's gradient to the edges (iOS rounds the corners itself).
+     mask: full bleed with the mark inside the safe circle, for Android's maskable icons. -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
+<style>
+  html, body { background: transparent; overflow: hidden; }
+  .box { position: absolute; left: 0; top: 0; display: grid; place-items: center; }
+  .bleed { background: linear-gradient(to bottom left, var(--tile-navy), var(--tile-plum)); }
+</style></head>
+<body>
+<div class="box"><img src="../logo/tinop-mark.svg" alt="Tinop"></div>
+<script>
+  const q = new URLSearchParams(location.hash.slice(1));
+  const s = +(q.get('s') || 512), kind = ['full', 'mask'].find(k => q.has(k)) || 'tile';
+  const box = document.querySelector('.box'), img = document.querySelector('img');
+  box.style.width = box.style.height = s + 'px';
+  if (kind !== 'tile') box.classList.add('bleed');
+  img.style.width = img.style.height = Math.round(kind === 'mask' ? s * .82 : s) + 'px';
+</script>
+</body></html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Microsoft Store listing art. #box: 1:1 box art.  #poster: 2:3 poster art.
+     #hero: 16:9 hero art, with no words or logo (stores lay their own title over it). -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
+<style>
+  html, body { width: 100vw; height: 100vh; overflow: hidden; }
+  body { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .layer { position: absolute; inset: 0; background-size: var(--cell) var(--cell);
+           -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, transparent 30%, #000 90%); }
+  .lockup, .tag, .figures { position: relative; }
+  .tag { color: var(--ink-soft); }
+  .figures { display: flex; align-items: flex-end; }
+  /* box */
+  .box .lockup { width: 46vw; }
+  .box .tag { font-size: 3.6vw; margin-top: 6vw; }
+  .box .figures { display: none; }
+  /* poster */
+  .poster .lockup { width: 52vw; margin-top: -8vh; }
+  .poster .tag { font-size: 4.4vw; margin-top: 6vw; max-width: 90vw; }
+  .poster .figures { margin-top: 9vh; gap: 1vw; }
+  .poster .figures img { height: 19vh; }
+  /* hero */
+  .hero .lockup, .hero .tag { display: none; }
+  .hero .figures { gap: 3vw; margin-top: 8vh; }
+  .hero .figures img { height: 54vh; }
+</style></head>
+<body class="brand-block">
+  <div class="layer pattern-gold"></div>
+  <img class="lockup" src="../logo/tinop-lockup-stacked-on-dark.svg" alt="Tinop">
+  <p class="tag">Reminds you to stand up and move.</p>
+  <div class="figures">
+    <img src="../illustration/tinop-figure-reach-on-dark.svg" alt="">
+    <img src="../illustration/tinop-figure-march-on-dark.svg" alt="">
+    <img src="../illustration/tinop-figure-squat-on-dark.svg" alt="">
+    <img src="../illustration/tinop-figure-balance-on-dark.svg" alt="">
+  </div>
+<script>
+  const v = location.hash.slice(1) || 'box';
+  document.body.classList.add(v);
+  document.documentElement.style.setProperty('--cell', Math.round(Math.min(innerWidth, innerHeight) * .07) + 'px');
+</script>
+</body></html>

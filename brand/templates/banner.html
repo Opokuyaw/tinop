@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Tinop banner for profile headers and link previews. Everything sits inside the "safe" box that sites never crop:
+     #sw=<width>&sh=<height> of that box in pixels (X: 1500 x 380, LinkedIn: 1584 x 300, YouTube: 1546 x 423).
+     &preview=1 adds the line under the tagline (for the GitHub link preview). -->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css">
+<style>
+  html, body { width: 100vw; height: 100vh; overflow: hidden; }
+  body { display: grid; place-items: center; position: relative; }
+  .layer { position: absolute; inset: 0; background-size: var(--cell) var(--cell);
+           -webkit-mask-image: radial-gradient(ellipse 60% 75% at 50% 50%, transparent 35%, #000 85%); }
+  .safe { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .lockup { height: calc(var(--sh) * .30); }
+  .tag { margin-top: calc(var(--sh) * .085); font-size: calc(var(--sh) * .085); color: var(--ink-soft); }
+  .more { margin-top: calc(var(--sh) * .03); font-size: calc(var(--sh) * .052); color: var(--ink-muted); display: none; }
+  .preview .more { display: block; }
+</style></head>
+<body class="brand-block">
+  <div class="layer pattern-gold"></div>
+  <div class="safe">
+    <img class="lockup" src="../logo/tinop-lockup-horizontal-on-dark.svg" alt="Tinop">
+    <p class="tag">Reminds you to stand up and move.</p>
+    <p class="more">Free for Windows 10 and 11 - open source</p>
+  </div>
+<script>
+  const q = new URLSearchParams(location.hash.slice(1));
+  const sh = +(q.get('sh') || innerHeight), sw = +(q.get('sw') || innerWidth);
+  const r = document.documentElement.style;
+  r.setProperty('--sh', sh + 'px'); r.setProperty('--cell', Math.round(sh * .2) + 'px');
+  document.querySelector('.safe').style.cssText += `width:${sw}px;height:${sh}px`;
+  if (q.get('preview')) document.body.classList.add('preview');
+</script>
+</body></html>

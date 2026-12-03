@@ -59,6 +59,32 @@ The mark is a **T drawn as an arrow pointing up**: a chevron for the head, a dot
 - Celebrate once: confetti and a drawn check when a break is done, nothing more.
 - Motion that never stops must stop when its window closes. Keep everything still for people who ask for reduced motion.
 
+## Illustration
+
+- The moving figure from the break screen is Tinop's only illustration (`illustration\tinop-figure-<pose>-on-dark/on-light.svg`). Its head is the gold dot from the mark.
+- Round strokes of one width, a solid round head; no faces, hands, clothes or outlines, so anyone can be the figure.
+- Every pose is a real move from a break: stand, reach, march, squat, open, balance, look, lunge. Show what the words say.
+- On dark: `ink` body, `gold-flat` head. On light: dark `ink` body, `gold-amber` head. A soft glow underfoot in the head's colour.
+- No photography in brand material: the figure does that job.
+
+## Pattern and brand block
+
+- The **pattern** is the head of the mark (the chevron) repeated in offset rows that climb (`pattern\tinop-pattern-tile-gold/navy/white.svg`, seamless 64 px tiles). Gold at 16% on navy, navy at 8% on light. Repeat the tile and scale it as a whole; don't recolour, strengthen or rotate it, and never put it inside the logo's tile.
+- The **brand block** is the tile's gradient (`tile-navy` top right to `tile-plum` bottom left) with the warm `gold-amber` glow rising from below, usually with the pattern faded away where words sit. It is the ground for covers, banners, posts and the front of the business card.
+
+## Applications
+
+Ready-made files, all built from the pages in `templates` by `make-identity.ps1`:
+
+- **Social:** profile pictures (`tinop-avatar-dark/light.png`, survive a circle crop), banners for X, LinkedIn and YouTube (everything inside the area each site never crops), the GitHub link preview, posts (1080 x 1080) and stories (1080 x 1920). A post is a kicker, a short title, one line of detail and a figure doing the move.
+- **Web:** `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192/512.png`, a maskable icon, `site.webmanifest` and `head.html` with the lines to paste.
+- **Store:** Microsoft Store box art (1:1), poster art (2:3) and hero art (16:9, no words or logo), plus a 300 px logo.
+- **Print:** business card (85 x 55 mm, PDF with 3 mm bleed), A4 letterhead and an A4 sticker sheet with cut lines. Print from the PDFs; ask the printer for a proof.
+- **Email:** `tinop-email-signature.html`: open it, copy the signature, paste it into your email program.
+- To change the words (a name, a post, the letterhead text), edit the page in `templates` and run `make-identity.ps1` again.
+
+The whole system is collected in **`tinop-brand-guidelines.pdf`**, the document to hand to anyone making something for Tinop. Why Tinop exists, who it is for and how it describes itself are in `strategy.md`.
+
 ## Iconography
 
 - There is no icon set. The mark carries identity; words carry meaning. Use plain text buttons ("Snooze 5 min (2 left)", "Skip this break").
