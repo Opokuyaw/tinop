@@ -100,7 +100,7 @@ $warm = [System.Windows.Forms.Timer]::new(); $warm.Interval = 4000
 $warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })
 $warm.Start()
 Start-CalendarTimer   # reads your calendar link every 15 minutes (does nothing until it's set)
-Start-HotKeys       # Ctrl+Alt+B / Ctrl+Alt+S in any app
+Start-HotKeys       # a break now / snooze, in any app (Ctrl+Alt+B / Ctrl+Alt+S unless changed)
 Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $UpdateRepo is set)
 
 [System.Windows.Forms.Application]::Run()

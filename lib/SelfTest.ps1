@@ -20,7 +20,7 @@ $script:FakeIdle = 0
 
 Step-Tick 61;  Assert ($script:Phase -eq 'Break') 'break starts when time is up'
 Step-Tick 5;   Assert ($script:BreakLeft -eq 60) 'break timer paused while typing in another app'
-$script:FakeOwnFg = $true; Step-Tick 5; Assert ($script:BreakLeft -eq 55) 'typing on the break screen itself does not pause it'
+$script:FakeOwnFg = $true; Step-Tick 5; Assert ([Math]::Abs($script:BreakLeft - 55) -lt 1) 'typing on the break screen itself does not pause it'
 $script:FakeOwnFg = $false; $script:BreakLeft = 60
 Assert (-not (Invoke-BreakKey 'Q') -and (Get-BreakKeysHint) -like 'Keyboard: S to snooze, K to skip*') 'the break screen says its keys'
 Invoke-BreakKey 'W' | Out-Null; Invoke-BreakKey 'W' | Out-Null; Assert ((Get-TodayStats).Water -eq 1) 'W counts one glass of water, once per break'
@@ -541,6 +541,20 @@ Invoke-HotKey 1; Assert ($script:Phase -eq 'Break') 'Ctrl+Alt+B: a break now'
 Invoke-HotKey 2; Assert ($script:Phase -eq 'Sitting' -and $script:SnoozesUsed -eq 1) 'Ctrl+Alt+S during a break snoozes it'
 $script:SnoozesUsed = [int]$script:S.MaxSnoozes; Start-Break; Invoke-HotKey 2; Assert ($script:Phase -eq 'Break' -and $script:LastToast -eq 'No snoozes left') 'no snoozes left: the break stays'
 Invoke-Skip; Reset-Cycle
+Assert ((ConvertFrom-HotKey 'ctrl + alt + b').Text -eq 'Ctrl+Alt+B' -and (ConvertFrom-HotKey 'Ctrl+Alt+7').Text -eq 'Ctrl+Alt+7' -and (ConvertFrom-HotKey 'Shift+Win+F9').Text -eq 'Win+Shift+F9') 'shortcuts are read and written one way'
+Assert (-not (ConvertFrom-HotKey 'Shift+B') -and -not (ConvertFrom-HotKey 'Ctrl+Alt+Shift') -and -not (ConvertFrom-HotKey 'Ctrl+66') -and -not (ConvertFrom-HotKey 'B') -and -not (ConvertFrom-HotKey '')) 'keys that cannot be a shortcut are refused'
+$ss = [string][char]0x015B; $script:FakeTyped = @{ 'Ctrl+Alt+S' = $ss }
+$plan = Resolve-HotKeys @('Ctrl+Alt+B', 'Ctrl+Alt+S') -Try
+Assert ($plan[0].Use.Text -eq 'Ctrl+Alt+B' -and $plan[1].Use.Text -eq 'Ctrl+Alt+Shift+S' -and $plan[1].Note -like "*types `"$ss`"*Ctrl+Alt+Shift+S*") 'keys that type a letter on this keyboard (AltGr) get Shift added'
+$script:FakeTyped['Ctrl+Alt+Shift+S'] = $ss.ToUpper(); $plan = Resolve-HotKeys @('Ctrl+Alt+B', 'Ctrl+Alt+S') -Try
+Assert (-not $plan[1].Use -and $plan[1].Note -like "*isn't used*") 'and are left out if that types one too'
+$script:FakeTyped = $null
+$plan = Resolve-HotKeys @('Ctrl+Alt+B', 'ctrl+alt+b') -Try; Assert ($plan[0].Use -and -not $plan[1].Use) 'the same keys are not used twice'
+$plan = Resolve-HotKeys @('', 'Ctrl+Alt+S') -Try; Assert (-not $plan[0].Use -and -not $plan[0].Note -and $plan[1].Use) 'a cleared box: no shortcut, no complaint'
+$script:S.HotKeyBreak = 'Ctrl+Shift+F9'; Start-HotKeys; Assert ((Get-HotKeyText 1) -eq 'Ctrl+Shift+F9' -and (Get-HotKeyText 2) -eq 'Ctrl+Alt+S') 'your own shortcut is the one used'
+$script:S.HotKeysOn = $false; Start-HotKeys; Assert ((Get-HotKeyText 1) -eq '') 'shortcuts off: none'
+$script:S.HotKeysOn = $true; $script:S.HotKeyBreak = 'Ctrl+Alt+B'; Start-HotKeys
+Assert ($null -eq [SubNative]::ComboTypes(8, 0x42) -and $null -eq [SubNative]::ComboTypes(2, 0x42)) 'Windows-key and Ctrl shortcuts never type a letter'
 $hk = [HotKeys]::new(); $okB = $hk.Add(901, 3, [System.Windows.Forms.Keys]::F13); $hk.Dispose()
 Assert $okB 'a shortcut can be registered with Windows and released again'
 

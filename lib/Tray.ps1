@@ -74,7 +74,7 @@ function Build-Tray {
     $script:MiToday = [System.Windows.Forms.ToolStripMenuItem]::new('Today: -')
     $script:MiToday.Enabled = $false
     $miNow = [System.Windows.Forms.ToolStripMenuItem]::new('Stand up now')
-    $miNow.ShortcutKeyDisplayString = 'Ctrl+Alt+B'; $script:MiNow = $miNow
+    $miNow.ShortcutKeyDisplayString = Get-HotKeyText 1; $miNow.ShowShortcutKeys = [bool]$miNow.ShortcutKeyDisplayString; $script:MiNow = $miNow
     $miNow.add_Click({ try { Start-Break; Update-Tray } catch { Write-Log "now: $_" } })
 
     $miPause = [System.Windows.Forms.ToolStripMenuItem]::new('Turn off for a while')
@@ -203,25 +203,97 @@ function Update-Tray([switch]$Menu) {
 }
 
 # ---------------------------------------------------------------- keyboard shortcuts (work in any app)
-# Ctrl+Alt+B: a break now.  Ctrl+Alt+S: snooze the heads-up or the break on screen.
+# One for a break now, one to snooze the heads-up or the break on screen (Ctrl+Alt+B and Ctrl+Alt+S unless you
+# change them in Settings). A combination that types a letter on your keyboard is never used: on many European
+# layouts AltGr is Ctrl+Alt, so Ctrl+Alt+S is how you type a letter there.
 $script:HotKeys = $null
 $script:HotKeyFails = @()
-function Start-HotKeys {
-    if ($script:Headless) { return }
-    try {
-        if ($script:HotKeys) { $script:HotKeys.Clear() }
+$script:HotKeyPlan = @()
+$script:HotKeyActions = @(
+    @{ Id = 1; Setting = 'HotKeyBreak';  What = 'a break now' }
+    @{ Id = 2; Setting = 'HotKeySnooze'; What = 'snooze' }
+)
+$script:HotKeyMods = [ordered]@{ Win = 8; Ctrl = 2; Alt = 1; Shift = 4 }   # (Windows' own numbers)
+$script:HotKeyNotKeys = @('None', 'ShiftKey', 'ControlKey', 'Menu', 'LWin', 'RWin', 'LShiftKey', 'RShiftKey', 'LControlKey', 'RControlKey', 'LMenu', 'RMenu', 'Capital', 'NumLock', 'Scroll', 'Apps')
+
+# 'Ctrl+Alt+B' -> @{ Mods = 3; Key = B; Text = 'Ctrl+Alt+B' }. Nothing if it isn't a shortcut that can be used:
+# it needs Ctrl, Alt or the Windows key (with Shift alone you're just typing) and one ordinary key.
+function ConvertFrom-HotKey([string]$text) {
+    $parts = @($text.Split('+') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($parts.Count -lt 2) { return }
+    $mods = 0
+    foreach ($p in $parts[0..($parts.Count - 2)]) {
+        $p = $(switch ($p) { 'Control' { 'Ctrl' } 'Windows' { 'Win' } default { $p } })
+        $m = @($script:HotKeyMods.Keys | Where-Object { $_ -eq $p })   # (any case)
+        if (-not $m) { return }
+        $mods = $mods -bor $script:HotKeyMods[$m[0]]
+    }
+    if (-not ($mods -band 11)) { return }
+    $name = $parts[-1]; if ($name -match '^\d$') { $name = 'D' + $name }
+    if ($name -match '^\d+$') { return }   # (a number would be read as a key code)
+    try { $key = [System.Windows.Forms.Keys][Enum]::Parse([System.Windows.Forms.Keys], $name, $true) } catch { return }
+    if (($key -band [System.Windows.Forms.Keys]::Modifiers) -or -not [Enum]::IsDefined([System.Windows.Forms.Keys], $key)) { return }
+    if ([string]$key -in $script:HotKeyNotKeys) { return }
+    @{ Mods = $mods; Key = $key; Text = Format-HotKey $mods $key }
+}
+function Format-HotKey([int]$mods, $key) {
+    $s = @(foreach ($k in $script:HotKeyMods.Keys) { if ($mods -band $script:HotKeyMods[$k]) { $k } })
+    $n = [string]$key; if ($n -match '^D\d$') { $n = $n.Substring(1) }
+    ($s + $n) -join '+'
+}
+# What the shortcut types on the keyboard layout in use, if anything.
+function Get-HotKeyTyped($hk) {
+    if ($script:Headless) { if ($script:FakeTyped) { return $script:FakeTyped[$hk.Text] }; return $null }
+    [SubNative]::ComboTypes([uint32]$hk.Mods, [uint32][int]$hk.Key)
+}
+# Which keys each action gets: the ones you chose, or, if they type a letter on this keyboard, the same keys with
+# Shift added (when that doesn't type one too). Each entry's Note says why, for Settings. -Try only works it out.
+function Resolve-HotKeys([string[]]$wants, [switch]$Try) {
+    $plan = @()
+    for ($i = 0; $i -lt $script:HotKeyActions.Count; $i++) {
+        $a = $script:HotKeyActions[$i]
+        $want = $(if ($wants) { [string]$wants[$i] } else { [string]$script:S[$a.Setting] }).Trim()
+        $p = @{ Id = $a.Id; What = $a.What; Want = $want; Use = $null; Note = '' }
+        $hk = ConvertFrom-HotKey $want
+        if (-not $want) { }
+        elseif (-not $hk) { $p.Note = "$want can't be a shortcut: use Ctrl, Alt or the Windows key with one other key" }
         else {
-            $script:HotKeys = [HotKeys]::new()
-            $script:HotKeys.add_Pressed({ try { Invoke-HotKey $script:HotKeys.LastId } catch { Write-Log "shortcut: $_" } })
+            $typed = Get-HotKeyTyped $hk
+            if (-not $typed) { $p.Use = $hk }
+            else {
+                $alt = $(if (-not ($hk.Mods -band 4)) { @{ Mods = $hk.Mods -bor 4; Key = $hk.Key; Text = Format-HotKey ($hk.Mods -bor 4) $hk.Key } })
+                if ($alt -and -not (Get-HotKeyTyped $alt)) { $p.Use = $alt; $p.Note = "$($hk.Text) types `"$typed`" on your keyboard, so Tinop uses $($alt.Text) for $($a.What)" }
+                else { $p.Note = "$($hk.Text) types `"$typed`" on your keyboard, so it isn't used. Pick other keys for $($a.What)" }
+            }
         }
-        $script:HotKeyFails = @()
-        if ($script:S.HotKeysOn) {
-            if (-not $script:HotKeys.Add(1, 3, [System.Windows.Forms.Keys]::B)) { $script:HotKeyFails += 'Ctrl+Alt+B' }   # 3 = Ctrl+Alt
-            if (-not $script:HotKeys.Add(2, 3, [System.Windows.Forms.Keys]::S)) { $script:HotKeyFails += 'Ctrl+Alt+S' }
+        $plan += $p
+    }
+    if ($plan[0].Use -and $plan[1].Use -and $plan[0].Use.Text -eq $plan[1].Use.Text) { $plan[1].Use = $null; $plan[1].Note = "$($plan[0].Use.Text) is already the shortcut for a break" }
+    if (-not $Try) { $script:HotKeyPlan = $plan }
+    $plan
+}
+# The keys in use for an action (1 a break now, 2 snooze), or '' if it has none.
+function Get-HotKeyText([int]$id) { foreach ($p in $script:HotKeyPlan) { if ($p.Id -eq $id -and $p.Use) { return $p.Use.Text } }; '' }
+function Start-HotKeys {
+    $script:HotKeyFails = @()
+    if ($script:S.HotKeysOn) { $plan = Resolve-HotKeys } else { $script:HotKeyPlan = @(); $plan = @() }
+    if (-not $script:Headless) {
+        try {
+            if ($script:HotKeys) { $script:HotKeys.Clear() }
+            else {
+                $script:HotKeys = [HotKeys]::new()
+                $script:HotKeys.add_Pressed({ try { Invoke-HotKey $script:HotKeys.LastId } catch { Write-Log "shortcut: $_" } })
+            }
+            foreach ($p in $plan) {
+                if ($p.Use -and -not $script:HotKeys.Add($p.Id, $p.Use.Mods, $p.Use.Key)) {
+                    $script:HotKeyFails += $p.Use.Text; $p.Note = "$($p.Use.Text) is already used by another app. Pick other keys for $($p.What)"; $p.Use = $null
+                }
+            }
             if ($script:HotKeyFails) { Write-Log ('shortcuts already used by another app: ' + ($script:HotKeyFails -join ', ')) }
-        }
-    } catch { Write-Log "shortcuts: $_" }
-    if ($script:MiNow) { $script:MiNow.ShowShortcutKeys = [bool]$script:S.HotKeysOn -and $script:HotKeyFails -notcontains 'Ctrl+Alt+B' }
+        } catch { Write-Log "shortcuts: $_" }
+    }
+    foreach ($p in $plan) { if ($p.Note) { Write-Log "shortcut: $($p.Note)" } }
+    if ($script:MiNow) { $b = Get-HotKeyText 1; $script:MiNow.ShortcutKeyDisplayString = $b; $script:MiNow.ShowShortcutKeys = [bool]$b }
 }
 function Invoke-HotKey([int]$id) {
     if ($id -eq 1) {

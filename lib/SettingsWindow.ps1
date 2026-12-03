@@ -407,9 +407,50 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.EodH = & $num 2 14 $script:S.EndOfDayHours
     $eodL = [System.Windows.Forms.Label]::new(); $eodL.Text = 'hours at my desk'; $eodL.AutoSize = $true; $eodL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
     $eod.Controls.AddRange(@($c.Eod, $c.EodH, $eodL)); & $add $eod $null
-    $hkText = 'Keyboard shortcuts in any app: Ctrl+Alt+B for a break now, Ctrl+Alt+S to snooze'
-    if ($script:HotKeyFails) { $hkText += ' (' + ($script:HotKeyFails -join ' and ') + ' already used by another app)' }
-    $c.HotKeys = & $chk $hkText ([bool]$script:S.HotKeysOn); $c.HotKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0); & $add $c.HotKeys $null
+    # keyboard shortcuts: click a box and press the keys
+    $c.HotKeys = & $chk 'Keyboard shortcuts that work in any app' ([bool]$script:S.HotKeysOn); $c.HotKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0); & $add $c.HotKeys $null
+    $hkBox = {
+        param([string]$val, [string]$what)
+        $b = [System.Windows.Forms.TextBox]::new(); $b.Width = Px 140; $b.Text = $val; $b.ReadOnly = $true
+        $b.BackColor = [System.Drawing.SystemColors]::Window; $b.ShortcutsEnabled = $false; $b.Margin = [System.Windows.Forms.Padding]::new(0, (Px 2), (Px 14), 0)
+        $b.AccessibleName = "Shortcut for $what"; $b.AccessibleDescription = 'Press the keys you want. Backspace clears it.'
+        $b.add_KeyDown({
+            param($s, $e)
+            $e.SuppressKeyPress = $true; $e.Handled = $true
+            $k = $e.KeyCode
+            if (-not $e.Modifiers -and $k -in [System.Windows.Forms.Keys]::Back, [System.Windows.Forms.Keys]::Delete) { $s.Text = '' }
+            elseif ([string]$k -notin $script:HotKeyNotKeys) {
+                $mods = 0; if ($e.Control) { $mods += 2 }; if ($e.Alt) { $mods += 1 }; if ($e.Shift) { $mods += 4 }
+                $hk = ConvertFrom-HotKey (Format-HotKey $mods $k)
+                if ($hk) { $s.Text = $hk.Text } else { $s.Text = Format-HotKey $mods $k }   # (shown, and explained below)
+            }
+            & $script:SyncHotKeys
+        })
+        $b
+    }
+    $hkRow = [System.Windows.Forms.FlowLayoutPanel]::new(); $hkRow.AutoSize = $true; $hkRow.WrapContents = $false; $hkRow.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, 0)
+    $hkL1 = [System.Windows.Forms.Label]::new(); $hkL1.Text = 'A break now'; $hkL1.AutoSize = $true; $hkL1.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), (Px 6), 0)
+    $c.HkBreak = & $hkBox ([string]$script:S.HotKeyBreak) 'a break now'
+    $hkL2 = [System.Windows.Forms.Label]::new(); $hkL2.Text = 'Snooze'; $hkL2.AutoSize = $true; $hkL2.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), (Px 6), 0)
+    $c.HkSnooze = & $hkBox ([string]$script:S.HotKeySnooze) 'snooze'
+    $hkRow.Controls.AddRange(@($hkL1, $c.HkBreak, $hkL2, $c.HkSnooze)); & $add $hkRow $null
+    $c.HkNote = [System.Windows.Forms.Label]::new(); $c.HkNote.AutoSize = $true; $c.HkNote.UseMnemonic = $false
+    $c.HkNote.MaximumSize = [System.Drawing.Size]::new((Px 560), 0); $c.HkNote.ForeColor = [System.Drawing.SystemColors]::GrayText
+    $c.HkNote.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2)); & $add $c.HkNote $null
+    # says what the boxes will do: keys that type a letter on this keyboard, or that another app has, are explained
+    $script:SyncHotKeys = {
+        $cc = $script:SetCtl; if (-not $cc) { return }
+        $on = $cc.HotKeys.Checked; $cc.HkBreak.Enabled = $on; $cc.HkSnooze.Enabled = $on
+        $notes = @()
+        if ($on) {
+            foreach ($p in (Resolve-HotKeys @($cc.HkBreak.Text, $cc.HkSnooze.Text) -Try)) {
+                if ($p.Note) { $notes += $p.Note }
+                elseif ($p.Use -and $script:HotKeyFails -contains $p.Use.Text) { $notes += "$($p.Use.Text) is already used by another app. Pick other keys for $($p.What)" }
+            }
+        }
+        $cc.HkNote.Text = (@('Click a box, then press the keys you want. Backspace clears it.') + $notes) -join "`n"
+    }
+    $c.HotKeys.add_CheckedChanged({ & $script:SyncHotKeys })
     $mText = 'Less motion: no drifting lights, particles, hopping or confetti'
     if ([string]$script:S.ReducedMotion -notin 'on', 'off') { $mText += $(if (Test-WindowsAnimOff) { ' (on, like Windows'' animation setting)' } else { ' (follows Windows'' animation setting)' }) }
     $c.Motion = & $chk $mText (Test-ReducedMotion); & $add $c.Motion $null
@@ -514,6 +555,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $f.AcceptButton = $ok; $f.CancelButton = $cancel
     $f.Controls.Add($outer)
     $script:SetCtl = $c
+    & $script:SyncHotKeys
     $ok.add_Click({
         param($s, $e)
         $x = [TimeSpan]::Zero
@@ -548,8 +590,9 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.WaterOn           = [bool]$c.Water.Checked
         $script:S.EndOfDayOn        = [bool]$c.Eod.Checked
         $script:S.EndOfDayHours     = [int]$c.EodH.Value
-        $hkWas = [bool]$script:S.HotKeysOn; $script:S.HotKeysOn = [bool]$c.HotKeys.Checked
-        if ($hkWas -ne $script:S.HotKeysOn) { Start-HotKeys }
+        $hkWas = '{0}|{1}|{2}' -f $script:S.HotKeysOn, $script:S.HotKeyBreak, $script:S.HotKeySnooze
+        $script:S.HotKeysOn = [bool]$c.HotKeys.Checked; $script:S.HotKeyBreak = $c.HkBreak.Text.Trim(); $script:S.HotKeySnooze = $c.HkSnooze.Text.Trim()
+        if ($hkWas -ne ('{0}|{1}|{2}' -f $script:S.HotKeysOn, $script:S.HotKeyBreak, $script:S.HotKeySnooze)) { Start-HotKeys }
         $wantStill = [bool]$c.Motion.Checked                     # left as Windows has it: keep following Windows
         if ([string]$script:S.ReducedMotion -notin 'on', 'off' -and $wantStill -eq (Test-WindowsAnimOff)) { $script:S.ReducedMotion = 'auto' }
         else { $script:S.ReducedMotion = $(if ($wantStill) { 'on' } else { 'off' }) }

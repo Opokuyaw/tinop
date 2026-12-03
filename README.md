@@ -21,7 +21,7 @@ A small, free app for Windows 10 and 11 that lives by the clock, stays quiet whi
 - **Looks after your music.** Videos pause for the break while your music keeps playing (or pauses too, if you prefer). Focus music can start your playlist when you get back to work, and never restarts music you paused yourself.
 - **Shows your week.** Left-click the icon for breaks done, time moving, your streak and a day-by-day chart, plus today's goal, time sitting, your longest stretch and one suggestion.
 - **Helps with the small habits.** Count glasses of water, rest your eyes every 20 minutes, switch between sitting and standing at a standing desk, and get a nudge to wrap up after a long day. All optional.
-- **Stays out of the way.** Ctrl+Alt+B for a break now, Ctrl+Alt+S to snooze, and a less-motion option that follows Windows' animation setting.
+- **Stays out of the way.** Ctrl+Alt+B for a break now and Ctrl+Alt+S to snooze, from any app (change them in Settings > Habits; on keyboards where Ctrl+Alt types letters, Tinop adds Shift so they never get in the way), and a less-motion option that follows Windows' animation setting.
 
 <p align="center">
   <img src="docs/images/heads-up.png" alt="The heads-up before a break" width="380">
