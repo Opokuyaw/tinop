@@ -112,6 +112,28 @@ function Show-Week([switch]$NoShow) {
     $tiles.Controls.Add($t1, 0, 0); $tiles.Controls.Add($t2, 1, 0); $tiles.Controls.Add($t3, 2, 0)
     $t.Controls.Add($tiles)
 
+    # today: a ring for the daily goal, sitting time, and one suggestion
+    $td = $w.Today; $goal = [Math]::Max(1, [int]$script:S.DailyGoal)
+    $today = [System.Windows.Forms.TableLayoutPanel]::new(); $today.ColumnCount = 2; $today.AutoSize = $true; $today.BackColor = $C_Panel
+    $today.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, 0)
+    $ring = [System.Windows.Forms.PictureBox]::new(); $ring.Size = [System.Drawing.Size]::new((Px 64), (Px 64)); $ring.BackColor = $C_Panel
+    $ring.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 14), 0); $ring.Tag = @($td.Done, $goal)
+    $ring.add_Paint({ param($s, $e) try { Draw-GoalRing $e.Graphics $s.Width $s.Tag[0] $s.Tag[1] } catch { Write-Log "goal ring: $_" } })
+    $lines = [System.Windows.Forms.TableLayoutPanel]::new(); $lines.ColumnCount = 1; $lines.AutoSize = $true; $lines.BackColor = $C_Panel; $lines.Margin = [System.Windows.Forms.Padding]::new(0)
+    $tw = $width - (Px 80)
+    $l1 = New-Label ('Today: {0} of {1} breaks' -f $td.Done, $goal) (Fnt 10 'Bold') $C_Text $tw
+    $sat = 'Sitting {0}' -f (Format-Duration $td.Sat)
+    if ($td.Longest -ge 1) { $sat += '  -  longest stretch {0}' -f (Format-Duration $td.Longest) }
+    $l2 = New-Label $sat (Fnt 9) $C_Muted $tw
+    $extra = @(); if ($td.Water -gt 0) { $extra += '{0} glass{1} of water' -f $td.Water, $(if ($td.Water -eq 1) { '' } else { 'es' }) }
+    if ($td.Eye -gt 0) { $extra += '{0} eye break{1}' -f $td.Eye, $(if ($td.Eye -eq 1) { '' } else { 's' }) }
+    $l4 = New-Label (Get-Insight $w) (Fnt 9) $C_Text $tw
+    $l4.Margin = [System.Windows.Forms.Padding]::new(3, (Px 4), 3, 0)
+    $ls = @($l1, $l2); if ($extra) { $ls += New-Label ($extra -join '  -  ') (Fnt 9) $C_Muted $tw }; $ls += $l4
+    foreach ($l in $ls) { $l.Anchor = 'Left'; $l.TextAlign = 'TopLeft'; $lines.Controls.Add($l) }
+    $today.Controls.Add($ring, 0, 0); $today.Controls.Add($lines, 1, 0)
+    $t.Controls.Add($today)
+
     # breaks done per day
     $head = New-Label 'Breaks done per day' (Fnt 9.5 'Bold') $C_Text; $head.Anchor = 'Left'
     $head.Margin = [System.Windows.Forms.Padding]::new((Px 1), (Px 16), 0, (Px 2))
@@ -128,6 +150,7 @@ function Show-Week([switch]$NoShow) {
         $script:WeekHover = $i; $s.Invalidate()
         $d = $script:WeekData.Days[$i]
         $mv = $(if ($null -eq $d.Moved) { '' } else { ', {0} min moving' -f [int][Math]::Round($d.Moved) })
+        if ($d.Sat -ge 1) { $mv += ', {0} sitting' -f (Format-Duration $d.Sat) }
         $txt = '{0}: {1} done, {2} skipped, {3} snoozed{4}' -f $d.Date.ToString('dddd d MMM'), $d.Done, $d.Skipped, $d.Snoozed, $mv
         $script:WeekTip.Show($txt, $s, $e.X + (Px 12), $e.Y + (Px 16), 4000)
     })
@@ -156,6 +179,25 @@ function Show-Week([switch]$NoShow) {
     $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 12), $wa.Bottom - $f.Height - (Px 12))
     $f.Show(); $f.Activate()
+}
+function Format-Duration([double]$m) { if ([Math]::Round($m) -lt 60) { '{0} min' -f [int][Math]::Round($m) } else { Format-Minutes $m } }
+# The daily-goal ring: a track, and an arc for the breaks done so far (green when the goal is reached).
+function Draw-GoalRing($g, [int]$size, [int]$done, [int]$goal) {
+    $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'ClearTypeGridFit'
+    $pw = [single](Px 7); $r = [System.Drawing.RectangleF]::new($pw / 2 + 1, $pw / 2 + 1, $size - $pw - 2, $size - $pw - 2)
+    $track = [System.Drawing.Pen]::new($C_Track, $pw)
+    $g.DrawEllipse($track, $r)
+    $frac = [Math]::Min(1.0, $done / [double]$goal)
+    if ($frac -gt 0) {
+        $col = $(if ($done -ge $goal) { $script:Accents[0] } else { $script:WeekBar })
+        $arc = [System.Drawing.Pen]::new($col, $pw); $arc.StartCap = 'Round'; $arc.EndCap = 'Round'
+        $g.DrawArc($arc, $r, [single]-90, [single](360 * $frac)); $arc.Dispose()
+    }
+    $fmt = [System.Drawing.StringFormat]::new(); $fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
+    $br = [System.Drawing.SolidBrush]::new($C_Text)
+    if (-not $script:RingFont) { $script:RingFont = Fnt 12 'Bold' }
+    $g.DrawString("$done", $script:RingFont, $br, [System.Drawing.RectangleF]::new(0, 0, $size, $size), $fmt)
+    foreach ($o in @($track, $fmt, $br)) { $o.Dispose() }
 }
 function Draw-WeekChart($g, [int]$W, [int]$H) {
     $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'ClearTypeGridFit'

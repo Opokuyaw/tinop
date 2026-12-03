@@ -397,6 +397,11 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         if ($r.Ok) { $cc.CalOn.Checked = $true }
     })
 
+    # ---- Habits: a daily goal and the little extras
+    $t = & $newTab 'Habits'
+    $c.Goal = & $num 1 30 $script:S.DailyGoal; & $add 'Daily goal (breaks a day, shown in Your week)' $c.Goal
+    # (habits-extra)
+
     # ---- Sounds & music
     $t = & $newTab 'Sounds & music'
     $c.Sound = & $chk 'Play sounds' ([bool]$script:S.Sound); & $add $c.Sound $null
@@ -511,6 +516,8 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.AwayOnlyCountdown = [bool]$c.Away.Checked
         $script:S.HoldWhenBusy      = [bool]$c.Busy.Checked
         $script:S.NaturalPause      = [bool]$c.Natural.Checked
+        $script:S.DailyGoal         = [int]$c.Goal.Value
+        # (habits-save)
         $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
         $script:S.CalendarOn        = [bool]$c.CalOn.Checked
         $script:S.CalendarUrl       = $c.CalUrl.Text.Trim()

@@ -353,6 +353,20 @@ Assert ([Math]::Round($bd.Sat, 1) -eq 16 -and $bd.Longest -eq 15 -and $bd.Snooze
 $script:Stats = @{ '2026-01-05' = @{ Done = 3; Skipped = 0; Snoozed = 1; Moved = $null } }
 $od = Get-StatDay '2026-01-05'
 Assert ($od.Sat -eq 0 -and $od.SnoozeHours.Count -eq 24 -and $od.Water -eq 0 -and $od.Done -eq 3) 'a day saved by an older version gets the new fields'
+# insights for "Your week"
+$k0 = (Get-Date).ToString('yyyy-MM-dd'); $k1 = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')
+$script:Stats = @{}; $d0 = Get-StatDay $k0; $d1 = Get-StatDay $k1
+$d0.SnoozeHours[15] = 2; $d1.SnoozeHours[15] = 2; $d1.SnoozeHours[10] = 1
+$d0.Done = 2; $d0.Sat = 200; $d0.Longest = 50; $script:S.DailyGoal = 8
+$w = Get-WeekSummary
+Assert ($w.SnoozePeak -eq 15 -and $w.Today.Sat -eq 200) 'the hour you snooze most this week is found'
+Assert ((Get-Insight $w) -like 'You snooze most around 3 pm*') 'the suggestion names that hour'
+$d0.Longest = 100; Assert ((Get-Insight (Get-WeekSummary)) -like '*longest stretch*1h 40*') 'a long stretch sitting comes first'
+$d0.Longest = 50; $d0.SnoozeHours[15] = 0; $d1.SnoozeHours[15] = 0
+Assert ((Get-WeekSummary).SnoozePeak -eq -1 -and (Get-Insight (Get-WeekSummary)) -eq '6 more breaks to reach today''s goal.') 'no clear snooze hour: how many breaks are left'
+$d0.Done = 8; Assert ((Get-Insight (Get-WeekSummary)) -like "Today's goal reached*") 'goal reached'
+Show-Week -NoShow; $script:WeekForm.Dispose(); $script:WeekForm = $null
+Assert ((Format-Duration 45) -eq '45 min' -and (Format-Duration 65) -eq '1h 05') 'durations read naturally'
 $script:Stats = $keepStats; Save-Stats
 
 # calendar: reading a calendar link's file

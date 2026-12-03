@@ -30,6 +30,7 @@ $script:Defaults = [ordered]@{
     Volume            = 70
     HoldWhenBusy      = $true
     NaturalPause      = $true
+    DailyGoal         = 8
     CalendarOn        = $false
     CalendarUrl       = ''
     CalendarLead      = 10
@@ -212,7 +213,10 @@ function Get-WeekSummary([datetime]$today = (Get-Date).Date) {
         $d = $today.AddDays(-$i); $k = $d.ToString('yyyy-MM-dd')
         $s = $(if ($script:Stats.ContainsKey($k)) { $script:Stats[$k] } else { $null })
         [pscustomobject]@{ Date = $d; Done = [int]$(if ($s) { $s.Done } else { 0 }); Skipped = [int]$(if ($s) { $s.Skipped } else { 0 })
-            Snoozed = [int]$(if ($s) { $s.Snoozed } else { 0 }); Moved = $(if ($s) { $s.Moved } else { 0.0 }) }
+            Snoozed = [int]$(if ($s) { $s.Snoozed } else { 0 }); Moved = $(if ($s) { $s.Moved } else { 0.0 })
+            Sat = [double]$(if ($s) { $s.Sat } else { 0 }); Longest = [double]$(if ($s) { $s.Longest } else { 0 })
+            Water = [int]$(if ($s) { $s.Water } else { 0 }); Eye = [int]$(if ($s) { $s.Eye } else { 0 })
+            SnoozeHours = $(if ($s -and $s.SnoozeHours) { @($s.SnoozeHours) } else { @(0) * 24 }) }
     }
     $prev = 0; foreach ($i in 13..7) { $prev += Get-DayDone $today.AddDays(-$i) }
     $best = $days | Sort-Object Done, Date -Descending | Select-Object -First 1
@@ -222,5 +226,25 @@ function Get-WeekSummary([datetime]$today = (Get-Date).Date) {
         Moved = [double](@($days | Where-Object { $null -ne $_.Moved }) | Measure-Object Moved -Sum).Sum
         MovedPartial = [bool]@($days | Where-Object { $null -eq $_.Moved -and $_.Done -gt 0 }).Count   # some days are from before minutes were counted
         PrevDone = $prev; Best = $(if ($best.Done -gt 0) { $best } else { $null }); Streak = Get-Streak
+        Today = $days[6]; Water = [int]($days | Measure-Object Water -Sum).Sum; SnoozePeak = Get-SnoozePeak $days
     }
+}
+# The hour you snooze most this week (at least 3 snoozes in it, and more than any other hour), or -1.
+function Get-SnoozePeak($days) {
+    $h = [int[]]::new(24)
+    foreach ($d in $days) { for ($i = 0; $i -lt 24; $i++) { if ($i -lt @($d.SnoozeHours).Count) { $h[$i] += [int]$d.SnoozeHours[$i] } } }
+    $best = -1; $n = 2
+    for ($i = 0; $i -lt 24; $i++) { if ($h[$i] -gt $n) { $best = $i; $n = $h[$i] } elseif ($h[$i] -eq $n -and $best -ge 0) { $best = -2 } }
+    $(if ($best -ge 0) { $best } else { -1 })
+}
+function Format-Hour([int]$h) { ([datetime]::Today.AddHours($h)).ToString('h tt').ToLower() }
+# One plain suggestion for today, from what's happened so far.
+function Get-Insight($w) {
+    $goal = [Math]::Max(1, [int]$script:S.DailyGoal); $t = $w.Today
+    if ($t.Longest -ge 90) { return 'Your longest stretch sitting today was {0}. When the heads-up comes, try standing instead of snoozing.' -f (Format-Minutes $t.Longest) }
+    if ($w.SnoozePeak -ge 0) { return 'You snooze most around {0}. That is often when a break helps most - give it a go next time.' -f (Format-Hour $w.SnoozePeak) }
+    if ($t.Done -ge $goal) { return "Today's goal reached. Nice work - anything more is a bonus." }
+    if ($t.Done -eq 0 -and $t.Sat -lt 30) { return 'A fresh start. Your first break is on its way.' }
+    $left = $goal - $t.Done
+    '{0} more break{1} to reach today''s goal.' -f $left, $(if ($left -eq 1) { '' } else { 's' })
 }
