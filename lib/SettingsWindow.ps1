@@ -417,6 +417,13 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.EyeMin = & $num 10 60 $script:S.EyeMinutes
     $eyeL = [System.Windows.Forms.Label]::new(); $eyeL.Text = 'minutes (20 seconds looking far away)'; $eyeL.AutoSize = $true; $eyeL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
     $eye.Controls.AddRange(@($c.Eye, $c.EyeMin, $eyeL)); & $add $eye $null
+    $desk = [System.Windows.Forms.FlowLayoutPanel]::new(); $desk.AutoSize = $true; $desk.WrapContents = $false; $desk.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
+    $c.Desk = & $chk 'Standing desk: remind me to switch - sit' ([bool]$script:S.StandingDeskOn); $c.Desk.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0)
+    $c.DeskSit = & $num 15 120 $script:S.DeskSitMinutes
+    $deskL = [System.Windows.Forms.Label]::new(); $deskL.Text = 'min, then stand'; $deskL.AutoSize = $true; $deskL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), (Px 6), 0)
+    $c.DeskStand = & $num 5 60 $script:S.DeskStandMinutes
+    $deskL2 = [System.Windows.Forms.Label]::new(); $deskL2.Text = 'min'; $deskL2.AutoSize = $true; $deskL2.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
+    $desk.Controls.AddRange(@($c.Desk, $c.DeskSit, $deskL, $c.DeskStand, $deskL2)); & $add $desk $null
     # (habits-extra)
 
     # ---- Sounds & music
@@ -544,6 +551,10 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         else { $script:S.ReducedMotion = $(if ($wantStill) { 'on' } else { 'off' }) }
         $script:S.EyeBreaksOn       = [bool]$c.Eye.Checked
         $script:S.EyeMinutes        = [int]$c.EyeMin.Value
+        if ([bool]$c.Desk.Checked -and -not $script:S.StandingDeskOn) { $script:Posture = 'sit'; $script:PostureSec = 0.0 }   # starts sitting
+        $script:S.StandingDeskOn    = [bool]$c.Desk.Checked
+        $script:S.DeskSitMinutes    = [int]$c.DeskSit.Value
+        $script:S.DeskStandMinutes  = [int]$c.DeskStand.Value
         # (habits-save)
         $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
         $script:S.CalendarOn        = [bool]$c.CalOn.Checked

@@ -126,6 +126,8 @@ function Build-Tray {
     $script:MiMusic = $miMusic
     Update-MusicMenu
 
+    $script:MiPosture = [System.Windows.Forms.ToolStripMenuItem]::new('I''m standing now')
+    $script:MiPosture.add_Click({ try { Set-Posture $(if ($script:Posture -eq 'stand') { 'sit' } else { 'stand' }) } catch { Write-Log "posture: $_" } })
     $script:MiWater = [System.Windows.Forms.ToolStripMenuItem]::new('I drank a glass of water')
     $script:MiWater.add_Click({ try { $n = Add-Water; Show-Toast 'Water noted' ("That's {0} today. Nice." -f (Format-Glasses $n)) 5 } catch { Write-Log "water: $_" } })
     $miTip = [System.Windows.Forms.ToolStripMenuItem]::new('Show me a health tip')
@@ -158,6 +160,7 @@ function Build-Tray {
     [void]$m.Items.Add($script:MiResume)
     [void]$m.Items.Add($miRoutine)
     [void]$m.Items.Add($miMusic)
+    [void]$m.Items.Add($script:MiPosture)
     [void]$m.Items.Add($script:MiWater)
     [void]$m.Items.Add($miTip)
     [void]$m.Items.Add($miSettings)
@@ -186,6 +189,8 @@ function Update-Tray([switch]$Menu) {
         $streak = Get-Streak
         $script:MiToday.Text = 'Today: {0} done, {1} skipped   Streak: {2} day{3}' -f $td.Done, $td.Skipped, $streak, $(if ($streak -eq 1) { '' } else { 's' })
         $script:MiWater.Visible = [bool]$script:S.WaterOn
+        $script:MiPosture.Visible = [bool]$script:S.StandingDeskOn
+        $script:MiPosture.Text = $(if ($script:Posture -eq 'stand') { 'Standing now  -  I''ve sat down' } else { 'Sitting now  -  I''m standing up' })
         $script:MiWater.Text = $(if ($td.Water -gt 0) { 'I drank a glass of water ({0} today)' -f $td.Water } else { 'I drank a glass of water' })
     }
     $script:MiResume.Visible = [bool]$script:PausedUntil

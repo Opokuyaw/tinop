@@ -147,6 +147,27 @@ function Test-EndOfDay([switch]$HoursOver) {
     Play-Soft
 }
 
+# ---------------------------------------------------------------- standing desk
+# Sit for a while, stand for a while: a note when it's time to switch. Time standing isn't counted as sitting.
+# The note waits if a stand-up break is close or you're busy; the tray menu can correct which one you're doing.
+$script:Posture = 'sit'; $script:PostureSec = 0.0
+function Set-Posture([string]$p) { $script:Posture = $p; $script:PostureSec = 0.0; Update-Tray -Menu }
+function Update-Posture([double]$sec, [double]$rem) {
+    if (-not $script:S.StandingDeskOn) { return }
+    $script:PostureSec += $sec
+    $limit = [double]$(if ($script:Posture -eq 'stand') { $script:S.DeskStandMinutes } else { $script:S.DeskSitMinutes }) * 60
+    if ($script:PostureSec -lt $limit -or $script:Phase -ne 'Sitting' -or $rem -le [double]$script:S.WarnSeconds + 90) { return }
+    if (Get-BusyReason) { return }
+    if ($script:Posture -eq 'stand') {
+        Set-Posture 'sit'
+        Show-Toast 'Time to sit for a while' ('You''ve stood for {0} min. Lower the desk and sit comfortably.' -f $script:S.DeskStandMinutes) 10
+    } else {
+        Set-Posture 'stand'
+        Show-Toast 'Time to stand' ('Raise your desk and work standing for {0} min.' -f $script:S.DeskStandMinutes) 10
+    }
+    Play-Soft
+}
+
 function Invoke-Tick {
     $now = [DateTime]::UtcNow
     $delta = ($now - $script:LastTick).TotalSeconds
@@ -195,7 +216,9 @@ function Invoke-Tick {
     if ($script:MusicArmed) { $script:MusicArmed = $false; Request-FocusMusic 'start' }
 
     $script:SatSeconds += [Math]::Min($delta, 5)
-    Add-SittingTime ([Math]::Min($delta, 5)) $script:SatSeconds    # today's sitting time and longest stretch
+    if (-not ($script:S.StandingDeskOn -and $script:Posture -eq 'stand')) {
+        Add-SittingTime ([Math]::Min($delta, 5)) $script:SatSeconds    # today's sitting time and longest stretch (not while standing)
+    }
     Test-EndOfDay                                                   # been at it long enough today? a nudge to wrap up
     $rem = Get-Remaining
     # Your calendar: a meeting soon, and the break would land in it? Take it now instead, before the meeting
@@ -230,6 +253,7 @@ function Invoke-Tick {
             }
         } else { $script:LastFg = $null }
     }
+    Update-Posture ([Math]::Min($delta, 5)) $rem                     # standing desk: time to switch?
     # On a call, presenting or full screen when a break is near? Hold it (and its heads-up) until you're done.
     # The break stays just out of reach, so once you're free the heads-up counts down in full before it starts.
     $lead = [Math]::Max([double]$script:S.WarnSeconds, 30)

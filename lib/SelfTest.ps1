@@ -559,6 +559,20 @@ $script:FakeBusy = ''; $script:EyeSat = 1199; $script:SatSeconds = 3600 - 100; S
 $script:S.EyeBreaksOn = $false; Reset-Cycle; Assert ($script:EyeSat -eq 0) 'a stand-up break starts the eye count again'
 $script:S.IntervalMinutes = 30; Reset-Cycle
 
+# standing desk: sit, then stand, then sit; standing isn't counted as sitting
+$script:S.StandingDeskOn = $true; $script:S.DeskSitMinutes = 45; $script:S.DeskStandMinutes = 15; $script:S.IntervalMinutes = 120; $script:S.TipsOn = $false
+$script:Phase = 'Sitting'; Reset-Cycle; Set-Posture 'sit'; $script:LastToast = ''; $script:FakeBusy = ''; $script:FakeIdle = 0
+$script:PostureSec = 45 * 60 - 2; Step-Tick 3
+Assert ($script:LastToast -eq 'Time to stand' -and $script:Posture -eq 'stand') 'after 45 minutes sitting: time to stand'
+$satBefore = [double](Get-TodayStats).Sat; Step-Tick 10
+Assert ([double](Get-TodayStats).Sat -eq $satBefore) 'time standing is not counted as sitting'
+$script:LastToast = ''; $script:PostureSec = 15 * 60 - 2; $script:SatSeconds = 120 * 60 - 60; Step-Tick 3
+Assert ($script:Posture -eq 'stand' -and $script:LastToast -ne 'Time to sit for a while') 'the switch waits when a stand-up break is close'
+$script:SatSeconds = 100; Step-Tick 2; Assert ($script:LastToast -eq 'Time to sit for a while' -and $script:Posture -eq 'sit') 'after 15 minutes standing: time to sit'
+Update-Tray -Menu; Assert ($script:MiPosture.Available -and $script:MiPosture.Text -like 'Sitting now*') 'the tray menu shows sitting or standing, and can change it'
+$script:S.StandingDeskOn = $false; Update-Tray -Menu; Assert (-not $script:MiPosture.Available) 'standing desk off: no menu item'
+$script:S.IntervalMinutes = 30; Reset-Cycle
+
 # updates: reading GitHub's answer about the latest release
 Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'
 Assert ($script:S.UpdateCheck) 'the daily update check is on by default'
