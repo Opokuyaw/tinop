@@ -342,6 +342,131 @@ if (Test-Path (Join-Path $script:FontDir 'Poppins-Regular.ttf')) {
     $fb.Dispose(); $fs.Dispose()
 }
 
+# calendar: reading a calendar link's file
+Assert (-not $script:S.CalendarOn -and (Test-CalendarOn) -eq $false) 'the calendar is off until a link is set'
+$ics = @"
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VTIMEZONE
+TZID:Europe/London
+BEGIN:STANDARD
+DTSTART:19701025T020000
+TZOFFSETTO:+0000
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:utc-1
+DTSTART:20260302T090000Z
+DTEND:20260302T093000Z
+SUMMARY:Stand-up mee
+ ting\, team
+END:VEVENT
+BEGIN:VEVENT
+UID:win-1
+DTSTART;TZID=W. Europe Standard Time:20260302T100000
+DTEND;TZID=W. Europe Standard Time:20260302T110000
+SUMMARY:Planning
+BEGIN:VALARM
+TRIGGER:-PT10M
+SUMMARY:Alarm text that must not become the title
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:lon-1
+DTSTART;TZID=Europe/London:20260302T140000
+DURATION:PT45M
+SUMMARY:London call
+END:VEVENT
+BEGIN:VEVENT
+UID:weekly-1
+DTSTART:20260302T150000
+DTEND:20260302T153000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4
+EXDATE:20260304T150000
+SUMMARY:Weekly sync
+END:VEVENT
+BEGIN:VEVENT
+UID:weekly-1
+RECURRENCE-ID:20260309T150000
+DTSTART:20260309T160000
+DTEND:20260309T163000
+SUMMARY:Weekly sync (moved)
+END:VEVENT
+BEGIN:VEVENT
+UID:monthly-1
+DTSTART:20260106T120000
+DTEND:20260106T130000
+RRULE:FREQ=MONTHLY;BYDAY=1TU
+SUMMARY:Monthly review
+END:VEVENT
+BEGIN:VEVENT
+UID:daily-1
+DTSTART:20260301T080000
+DTEND:20260301T081500
+RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20260305T235959
+SUMMARY:Every other day
+END:VEVENT
+BEGIN:VEVENT
+UID:free-1
+DTSTART:20260303T100000
+DTEND:20260303T110000
+TRANSP:TRANSPARENT
+SUMMARY:Focus time (free)
+END:VEVENT
+BEGIN:VEVENT
+UID:cancel-1
+DTSTART:20260303T110000
+DTEND:20260303T120000
+STATUS:CANCELLED
+SUMMARY:Cancelled
+END:VEVENT
+BEGIN:VEVENT
+UID:allday-1
+DTSTART;VALUE=DATE:20260303
+DTEND;VALUE=DATE:20260304
+SUMMARY:Holiday
+END:VEVENT
+END:VCALENDAR
+"@
+$cal = ConvertFrom-Ics $ics
+$ms = @(Get-CalendarMeetings $cal ([datetime]'2026-03-01') ([datetime]'2026-03-12'))
+$by = { param($title) @($ms | Where-Object { $_.Title -eq $title }) }
+$su = @(& $by 'Stand-up meeting, team')
+Assert ($su.Count -eq 1 -and $su[0].Start -eq [DateTime]::SpecifyKind([datetime]'2026-03-02T09:00:00', 'Utc').ToLocalTime()) 'a UTC meeting, its folded and escaped title read back'
+$pl = @(& $by 'Planning')
+$wet = [TimeZoneInfo]::FindSystemTimeZoneById('W. Europe Standard Time')
+Assert ($pl.Count -eq 1 -and $pl[0].Start -eq [TimeZoneInfo]::ConvertTime([datetime]'2026-03-02T10:00:00', $wet, [TimeZoneInfo]::Local) -and ($pl[0].End - $pl[0].Start).TotalMinutes -eq 60) 'a meeting in a Windows time zone; an alarm inside it is ignored'
+$lc = @(& $by 'London call')
+Assert ($lc.Count -eq 1 -and $lc[0].Start -eq [DateTime]::SpecifyKind([datetime]'2026-03-02T14:00:00', 'Utc').ToLocalTime() -and ($lc[0].End - $lc[0].Start).TotalMinutes -eq 45) 'a meeting in a named time zone (Europe/London), with a duration'
+$wk = @($ms | Where-Object { $_.Title -like 'Weekly sync*' } | ForEach-Object { $_.Start.ToString('MM-dd HH:mm') })
+Assert (($wk -join ',') -eq '03-02 15:00,03-09 16:00,03-11 15:00') "a weekly series: one deleted, one moved, stops after 4 ('$($wk -join ',')')"
+$mo = @((& $by 'Monthly review') | ForEach-Object { $_.Start.ToString('MM-dd') })
+Assert (($mo -join ',') -eq '03-03') "monthly on the first Tuesday ('$($mo -join ',')')"
+$dy = @((& $by 'Every other day') | ForEach-Object { $_.Start.ToString('MM-dd') })
+Assert (($dy -join ',') -eq '03-01,03-03,03-05') "every other day until a date ('$($dy -join ',')')"
+Assert (@(Get-RecurrenceWalls ([datetime]'2026-03-02 15:00') 'FREQ=WEEKLY;BYDAY=MO' ([datetime]'2026-04-07')).Count -eq 6) 'a weekly meeting with no end keeps repeating (not cut short)'
+Assert (-not (& $by 'Focus time (free)') -and -not (& $by 'Cancelled') -and -not (& $by 'Holiday')) 'free time, cancelled meetings and all-day events are not meetings'
+Assert ((ConvertTo-CalendarUrl 'webcal://p01-caldav.icloud.com/x.ics') -eq 'https://p01-caldav.icloud.com/x.ics' -and -not (ConvertTo-CalendarUrl 'http://example.com/x.ics')) 'Apple webcal links work; plain http is refused'
+
+# calendar: a break comes before a meeting, never during it
+$script:S.CalendarOn = $true; $script:S.CalendarUrl = 'https://example.com/test.ics'; $script:S.CalendarLead = 10
+$script:S.IntervalMinutes = 30; $script:S.BreakMinutes = 2; $script:S.WarnSeconds = 60; $script:S.HoldWhenBusy = $true; $script:FakeBusy = ''; $script:FakeIdle = 0
+$script:Phase = 'Sitting'; $script:PulledFor = ''; Reset-Cycle; $script:SatSeconds = 1000
+$script:CalEvents = @(@{ Start = (Get-Date).AddMinutes(8); End = (Get-Date).AddMinutes(38); Title = 'Design review'; Key = 'k1' }); $script:CalExpandedAt = [DateTime]::UtcNow
+Step-Tick
+Assert ($script:Phase -eq 'Warning' -and $script:PulledFor -eq 'k1' -and $script:WarnSub.Text -like '*Design review*before it*') 'a meeting in 8 minutes: the heads-up comes now, naming the meeting'
+Step-Tick 61; Assert ($script:Phase -eq 'Break') 'then the break, before the meeting'
+Invoke-Skip
+$script:CalEvents = @(@{ Start = (Get-Date).AddMinutes(-5); End = (Get-Date).AddMinutes(25); Title = 'Design review'; Key = 'k1' })
+$script:SatSeconds = 1780; Step-Tick 30
+Assert ($script:Phase -eq 'Sitting' -and $script:HeldFor -eq 'meeting:Design review' -and (Get-StatusText) -like "*you're in a meeting (Design review)") 'during a meeting the break waits'
+$script:CalEvents = @(); Step-Tick
+Assert ($script:Phase -eq 'Warning') 'when the meeting ends, the heads-up comes'
+Hide-Warning; $script:Phase = 'Sitting'; Reset-Cycle; $script:SatSeconds = 300
+$script:CalEvents = @(@{ Start = (Get-Date).AddMinutes(8); End = (Get-Date).AddMinutes(38); Title = 'Early'; Key = 'k2' })
+Step-Tick; Assert ($script:Phase -eq 'Sitting' -and $script:PulledFor -ne 'k2') 'just after a break, a meeting soon does not bring the next one forward'
+$script:S.CalendarOn = $false; $script:S.CalendarUrl = ''; $script:CalEvents = @(); $script:PulledFor = ''; Reset-Cycle
+
 # updates: reading GitHub's answer about the latest release
 Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'
 Assert ($script:S.UpdateCheck) 'the daily update check is on by default'

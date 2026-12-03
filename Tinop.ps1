@@ -7,6 +7,7 @@
 #   Settings.ps1        settings, routines and stats
 #   Sounds.ps1          Tinop's own sounds
 #   Media.ps1           pausing videos and music for breaks, and focus music
+#   Calendar.ps1        your calendar link: meetings, so breaks come before them, not during
 #   Cycle.ps1           the sitting/break timer, being away or busy, turning Tinop off
 #   Popups.ps1          the small note, "Your week" and the heads-up
 #   BreakScreen.ps1     the full-screen break and its animations
@@ -35,7 +36,7 @@ Add-Type -AssemblyName System.Drawing
 $ScriptDir = Split-Path -Parent $PSCommandPath
 $LibDir = Join-Path $ScriptDir 'lib'
 # Loaded in this order, into this script's scope: each part can use everything loaded before it.
-$TinopParts = @('Native', 'Look', 'Settings', 'Sounds', 'Media', 'Cycle', 'Popups', 'BreakScreen', 'SettingsWindow', 'Updates', 'Tray')
+$TinopParts = @('Native', 'Look', 'Settings', 'Sounds', 'Media', 'Calendar', 'Cycle', 'Popups', 'BreakScreen', 'SettingsWindow', 'Updates', 'Tray')
 foreach ($part in $TinopParts) {
     $file = Join-Path $LibDir "$part.ps1"
     if (-not (Test-Path -LiteralPath $file)) {
@@ -98,6 +99,7 @@ else { Show-Toast 'Tinop is on' ('I will remind you to stand every {0} min. Righ
 $warm = [System.Windows.Forms.Timer]::new(); $warm.Interval = 4000
 $warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })
 $warm.Start()
+Start-CalendarTimer   # reads your calendar link every 15 minutes (does nothing until it's set)
 Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $UpdateRepo is set)
 
 [System.Windows.Forms.Application]::Run()

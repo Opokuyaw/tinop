@@ -17,6 +17,7 @@ A small, free app for Windows 10 and 11 that lives by the clock, stays quiet whi
 - **Gives you fair warning.** A heads-up appears a minute before each break, so you can finish your sentence or snooze.
 - **Makes the break count.** A calm full-screen break tells you exactly what to do ("Do 10 calf raises"), counts down only while you're away from the keyboard, and shows a health tip. Every few breaks, a longer rest.
 - **Waits when you're busy.** Breaks hold while you're on a call, presenting or in a full-screen app, and start once you're free.
+- **Plans around your calendar.** Paste your calendar's private link (Google, Outlook or iCloud) and breaks come before meetings, never during them.
 - **Looks after your music.** Videos pause for the break while your music keeps playing (or pauses too, if you prefer). Focus music can start your playlist when you get back to work, and never restarts music you paused yourself.
 - **Shows your week.** Left-click the icon for breaks done, time moving, your streak and a day-by-day chart.
 
@@ -39,7 +40,7 @@ A small, free app for Windows 10 and 11 that lives by the clock, stays quiet whi
 
 ## Your privacy
 
-Everything stays on your PC: your settings, your stats and your music choices. The only time Tinop goes online is the once-a-day update check, which asks GitHub for the latest release of this repository and sends nothing about you. You can turn it off in Settings.
+Everything stays on your PC: your settings, your stats, your music choices and your calendar link. Tinop goes online only for the once-a-day update check, which asks GitHub for the latest release of this repository, and, if you add one, to read your calendar link every 15 minutes. Neither sends anything about you, and both can be turned off in Settings.
 
 ## For developers
 

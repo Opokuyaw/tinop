@@ -35,6 +35,7 @@ function Format-BusyReason([string]$r) {
         if ($nice.ContainsKey($app)) { $app = $nice[$app] }
         return "your mic or camera is in use ($app)"
     }
+    if ($r -like 'meeting:*') { $t = $r.Substring(8); if ($t.Length -gt 30) { $t = $t.Substring(0, 29) + '...' }; return "you're in a meeting ($t)" }
     switch ($r) { 'present' { return "you're presenting" } 'fullscreen' { return 'a full-screen app is open' } }
     ''
 }
@@ -100,6 +101,7 @@ function Reset-Cycle {
     $script:SnoozesUsed = 0
     $script:TipShown = $false
     $script:HeldFor = ''
+    $script:PulledMeeting = $null
     if ($script:Phase -eq 'Warning') { Hide-Warning }
     if ($script:Phase -ne 'Break') { $script:Phase = 'Sitting' }
 }
@@ -153,11 +155,27 @@ function Invoke-Tick {
 
     $script:SatSeconds += [Math]::Min($delta, 5)
     $rem = Get-Remaining
+    # Your calendar: a meeting soon, and the break would land in it? Take it now instead, before the meeting
+    # (once you've sat at least half your interval, and only if the break can finish before the meeting starts).
+    if ((Test-CalendarOn) -and $script:Phase -eq 'Sitting') {
+        $next = Get-NextMeeting
+        if ($next -and $next.Key -ne $script:PulledFor) {
+            $until = ($next.Start - (Get-Date)).TotalSeconds
+            $warn = [Math]::Max([double]$script:S.WarnSeconds, 0)
+            $len = [double]$(if (Test-LongBreakDue) { $script:S.LongBreakMinutes } else { $script:S.BreakMinutes }) * 60
+            if ($until -le [double]$script:S.CalendarLead * 60 -and $until -gt $warn + $len -and $rem -gt $until - $len - $warn -and $script:SatSeconds -ge $script:TargetSeconds / 2) {
+                $script:PulledFor = $next.Key; $script:PulledMeeting = $next
+                $script:TargetSeconds = $script:SatSeconds + [Math]::Max($warn, 1)
+                $rem = Get-Remaining
+            }
+        }
+    }
     # On a call, presenting or full screen when a break is near? Hold it (and its heads-up) until you're done.
     # The break stays just out of reach, so once you're free the heads-up counts down in full before it starts.
     $lead = [Math]::Max([double]$script:S.WarnSeconds, 30)
     if ($script:S.HoldWhenBusy -and $rem -le $lead + 2) {
         $busy = Get-BusyReason
+        if (-not $busy) { $m = Get-CurrentMeeting; if ($m) { $busy = 'meeting:' + $m.Title } }   # a meeting in your calendar
         if ($busy) {
             $script:HeldFor = $busy
             if ($script:Phase -eq 'Warning') { Hide-Warning; $script:Phase = 'Sitting' }

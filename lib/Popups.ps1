@@ -78,7 +78,10 @@ function Show-Week([switch]$NoShow) {
     $x.add_Click({ param($s, $e) $s.FindForm().Close() })
     $hd.Controls.Add($title, 0, 0); $hd.Controls.Add($x, 1, 0)
     $f.CancelButton = $x
-    $status = New-Label (Get-StatusText) (Fnt 9.5) $C_Muted $width; $status.Anchor = 'Left'; $status.TextAlign = 'MiddleLeft'
+    $statusText = Get-StatusText
+    $nm = Get-NextMeeting                                              # from your calendar, when it's set up
+    if ($nm -and $nm.Start.Date -le (Get-Date).Date.AddDays(1)) { $statusText += "`nNext meeting: " + (Format-Meeting $nm) }
+    $status = New-Label $statusText (Fnt 9.5) $C_Muted $width; $status.Anchor = 'Left'; $status.TextAlign = 'MiddleLeft'
     $status.Margin = [System.Windows.Forms.Padding]::new((Px 1), 0, 0, (Px 12))
     $t.Controls.Add($hd); $t.Controls.Add($status)
 
@@ -259,6 +262,10 @@ function Show-Warning {
     $script:WarnSub.Text = $(if ($script:WarnIsLong) {
         'You have been at it for a while. A longer break ({0} min) is coming - a good time for a walk or some water.' -f $script:S.LongBreakMinutes
     } else { 'Wrap up what you are doing. A short stand-up break is coming.' })
+    $pm = $script:PulledMeeting   # brought forward for a meeting? say so
+    if ($pm -and $pm.Start -gt (Get-Date)) {
+        $script:WarnSub.Text = 'Your {0} meeting ({1}) starts in {2} min - stand up now, before it.' -f $pm.Start.ToString('t'), $(if ($pm.Title.Length -gt 30) { $pm.Title.Substring(0, 29) + '...' } else { $pm.Title }), [int][Math]::Ceiling(($pm.Start - (Get-Date)).TotalMinutes)
+    }
     $script:WarnBarShown = 1.0
     Update-Warning
     if ($script:Headless) { return }

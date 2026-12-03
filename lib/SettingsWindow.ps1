@@ -373,6 +373,28 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.Away  = & $chk 'Break timer only counts down while I am away from the keyboard and mouse' ([bool]$script:S.AwayOnlyCountdown); & $add $c.Away $null
     $c.Busy  = & $chk 'Wait while I am on a call or using a full-screen app (presentations, games, videos)' ([bool]$script:S.HoldWhenBusy); & $add $c.Busy $null
     $c.Tips = & $chk 'Show a health tip halfway between breaks' ([bool]$script:S.TipsOn); & $add $c.Tips $null
+    # calendar: take breaks before meetings, never during them
+    $c.CalOn = & $chk 'Plan breaks around my calendar: take them before meetings, never during' ([bool]$script:S.CalendarOn)
+    $c.CalOn.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, (Px 2)); & $add $c.CalOn $null
+    $calRow = [System.Windows.Forms.FlowLayoutPanel]::new(); $calRow.AutoSize = $true; $calRow.WrapContents = $false; $calRow.Margin = [System.Windows.Forms.Padding]::new((Px 20), 0, 0, 0)
+    $c.CalUrl = [System.Windows.Forms.TextBox]::new(); $c.CalUrl.Width = Px 400; $c.CalUrl.Text = [string]$script:S.CalendarUrl
+    $c.CalUrl.Margin = [System.Windows.Forms.Padding]::new(0, (Px 2), (Px 6), 0)
+    $c.CalCheck = [System.Windows.Forms.Button]::new(); $c.CalCheck.Text = 'Check link'; $c.CalCheck.AutoSize = $true; $c.CalCheck.Margin = [System.Windows.Forms.Padding]::new(0)
+    $calRow.Controls.AddRange(@($c.CalUrl, $c.CalCheck)); & $add $calRow $null
+    $c.CalHint = [System.Windows.Forms.Label]::new(); $c.CalHint.AutoSize = $true; $c.CalHint.UseMnemonic = $false
+    $c.CalHint.MaximumSize = [System.Drawing.Size]::new((Px 560), 0); $c.CalHint.ForeColor = [System.Drawing.SystemColors]::GrayText
+    $c.CalHint.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2))
+    $c.CalHint.Text = $(if ($script:CalStatus) { $script:CalStatus } else { 'Paste your calendar''s private link. Google Calendar: Settings > your calendar > Integrate calendar > Secret address in iCal format. Outlook: Settings > Calendar > Shared calendars > Publish a calendar > ICS. The link only reads, and stays on this PC.' })
+    & $add $c.CalHint $null
+    $c.CalLead = & $num 5 30 $script:S.CalendarLead; & $add 'Take the break this many minutes before a meeting' $c.CalLead
+    $c.CalCheck.add_Click({
+        param($s, $e)
+        $cc = $script:SetCtl; $cc.CalHint.Text = 'Checking...'; $cc.CalHint.Refresh()
+        $r = Test-CalendarLink $cc.CalUrl.Text
+        $cc.CalHint.Text = $r.Text
+        $cc.CalHint.ForeColor = $(if ($r.Ok) { [System.Drawing.SystemColors]::GrayText } else { [System.Drawing.Color]::FromArgb(194, 54, 31) })
+        if ($r.Ok) { $cc.CalOn.Checked = $true }
+    })
 
     # ---- Sounds & music
     $t = & $newTab 'Sounds & music'
@@ -487,6 +509,11 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.IdleResetMinutes  = [int]$c.Idle.Value
         $script:S.AwayOnlyCountdown = [bool]$c.Away.Checked
         $script:S.HoldWhenBusy      = [bool]$c.Busy.Checked
+        $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
+        $script:S.CalendarOn        = [bool]$c.CalOn.Checked
+        $script:S.CalendarUrl       = $c.CalUrl.Text.Trim()
+        $script:S.CalendarLead      = [int]$c.CalLead.Value
+        if ($calChanged) { $script:CalFetchedAt = [DateTime]::MinValue; Start-CalendarFetch }   # read the new link straight away
         $script:S.UpdateCheck       = [bool]$c.Updates.Checked
         $script:S.Sound             = [bool]$c.Sound.Checked
         $script:S.TickStyle         = @($script:TickStyles.Keys)[[Math]::Max(0, $c.Style.SelectedIndex)]
