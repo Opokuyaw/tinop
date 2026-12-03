@@ -571,6 +571,19 @@ Assert ($script:Posture -eq 'stand' -and $script:LastToast -ne 'Time to sit for 
 $script:SatSeconds = 100; Step-Tick 2; Assert ($script:LastToast -eq 'Time to sit for a while' -and $script:Posture -eq 'sit') 'after 15 minutes standing: time to sit'
 Update-Tray -Menu; Assert ($script:MiPosture.Available -and $script:MiPosture.Text -like 'Sitting now*') 'the tray menu shows sitting or standing, and can change it'
 $script:S.StandingDeskOn = $false; Update-Tray -Menu; Assert (-not $script:MiPosture.Available) 'standing desk off: no menu item'
+
+# Windows' Do not disturb: no tips or small notes, breaks still come
+Assert ($script:S.RespectDnd -and ([SubNative]::DoNotDisturb() -is [bool])) "Do not disturb is respected by default, and Windows' setting can be read"
+$script:FakeDnd = $true; $script:S.TipsOn = $true; $script:S.IntervalMinutes = 4; $script:S.WarnSeconds = 30; $script:FakeBusy = ''; $script:FakeIdle = 0
+$script:Phase = 'Sitting'; Reset-Cycle; $script:LastToast = ''; $script:SatSeconds = 125; Step-Tick 2
+Assert ($script:LastToast -eq '' -and -not $script:TipShown) 'no health tip during Do not disturb'
+$script:S.EyeBreaksOn = $true; $script:EyeSat = 1300; Step-Tick; Assert ($script:LastToast -eq '') 'no eye-break note during Do not disturb'; $script:S.EyeBreaksOn = $false
+$keep2 = $script:Stats; $script:Stats = @{}; $d9 = Get-StatDay (Get-Date).ToString('yyyy-MM-dd'); $d9.Sat = 600
+Test-EndOfDay; Assert ($script:LastToast -eq '' -and $d9.Wrapped -eq 0) 'the end-of-day note waits until Do not disturb is off'
+$script:FakeDnd = $false; Test-EndOfDay; Assert ($d9.Wrapped -eq 1) '...then it comes'; $script:Stats = $keep2
+$script:FakeDnd = $true; $script:SatSeconds = 4 * 60 - 1; Step-Tick 2; Assert ($script:Phase -eq 'Break') 'stand-up breaks still come during Do not disturb'
+Invoke-Skip; $script:FakeDnd = $false; $script:S.RespectDnd = $false; $script:FakeDnd = $true; Assert (-not (Test-QuietNow)) 'can be turned off'
+$script:FakeDnd = $false; $script:S.RespectDnd = $true; $script:S.IntervalMinutes = 30; $script:SessionsSinceLong = 0; Reset-Cycle
 $script:S.IntervalMinutes = 30; Reset-Cycle
 
 # updates: reading GitHub's answer about the latest release

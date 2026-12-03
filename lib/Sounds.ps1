@@ -43,6 +43,7 @@ function Play-Short([string]$name, [double]$v) {
 }
 function Play-Sfx([string]$name, [double]$vol = 1.0) {
     if (-not $script:S.Sound -or $script:Headless) { return }
+    if ($name -ne 'pop' -and -not $script:SettingsOpen -and (Test-QuietNow)) { return }   # Do not disturb: quiet (a button's click still sounds)
     $v = [Math]::Max(0, [Math]::Min(1, $vol * [double]$script:S.Volume / 100))
     try {
         if ($script:ShortSounds -contains $name) { Play-Short $name $v; return }

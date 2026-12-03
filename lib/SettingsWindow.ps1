@@ -425,6 +425,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.DeskStand = & $num 5 60 $script:S.DeskStandMinutes
     $deskL2 = [System.Windows.Forms.Label]::new(); $deskL2.Text = 'min'; $deskL2.AutoSize = $true; $deskL2.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
     $desk.Controls.AddRange(@($c.Desk, $c.DeskSit, $deskL, $c.DeskStand, $deskL2)); & $add $desk $null
+    $c.Dnd = & $chk 'Respect Windows'' Do not disturb: no tips, small notes or sounds while it''s on (breaks still come, quietly)' ([bool]$script:S.RespectDnd); & $add $c.Dnd $null
     # (habits-extra)
 
     # ---- Sounds & music
@@ -542,6 +543,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.HoldWhenBusy      = [bool]$c.Busy.Checked
         $script:S.NaturalPause      = [bool]$c.Natural.Checked
         $script:S.BreakAllScreens   = [bool]$c.AllScr.Checked
+        $script:S.RespectDnd        = [bool]$c.Dnd.Checked
         $script:S.DailyGoal         = [int]$c.Goal.Value
         $script:S.WaterOn           = [bool]$c.Water.Checked
         $script:S.EndOfDayOn        = [bool]$c.Eod.Checked

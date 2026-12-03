@@ -39,6 +39,18 @@ function Format-BusyReason([string]$r) {
     switch ($r) { 'present' { return "you're presenting" } 'fullscreen' { return 'a full-screen app is open' } }
     ''
 }
+# Windows' Do not disturb is on (and Tinop is set to respect it): no tips or small notes, and no sounds.
+# Stand-up breaks still come, quietly. Checked at most every 5 seconds.
+$script:DndAt = [DateTime]::MinValue; $script:DndLast = $false; $script:FakeDnd = $false
+function Test-QuietNow {
+    if (-not $script:S.RespectDnd) { return $false }
+    if ($script:Headless) { return [bool]$script:FakeDnd }
+    if (([DateTime]::UtcNow - $script:DndAt).TotalSeconds -ge 5) {
+        $script:DndAt = [DateTime]::UtcNow
+        try { $script:DndLast = [SubNative]::DoNotDisturb() } catch { $script:DndLast = $false }
+    }
+    $script:DndLast
+}
 function Get-Remaining { [Math]::Max(0.0, $script:TargetSeconds - $script:SatSeconds) }
 function Format-Clock([double]$sec) {
     $s = [int][Math]::Ceiling([Math]::Max(0, $sec))
@@ -107,7 +119,7 @@ function Reset-Cycle {
         if ($script:EyeEndAt -and (Get-Date) -ge $script:EyeEndAt) { $script:EyeEndAt = $null; Play-Soft }   # 20 seconds up: a soft sound, back to it
         if ($script:EyeSat -ge [double]$script:S.EyeMinutes * 60 -and $script:Phase -eq 'Sitting' -and $rem -gt [double]$script:S.WarnSeconds + 120) {
             $script:EyeSat = 0.0
-            if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting)) {
+            if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting) -and -not (Test-QuietNow)) {
                 Add-Stat 'Eye'
                 Show-Toast 'Rest your eyes' 'Look at something far away - about 6 metres (20 feet) - for 20 seconds. I''ll chime when it''s time.' 20
                 Play-Soft
@@ -135,7 +147,7 @@ function Get-DaySummary {
 function Test-EndOfDay([switch]$HoursOver) {
     if (-not $script:S.EndOfDayOn) { return }
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
-    if ([int]$day.Wrapped -gt 0) { return }
+    if ([int]$day.Wrapped -gt 0 -or (Test-QuietNow)) { return }        # (Do not disturb: it waits until that's off)
     if ($HoursOver) {
         if ($day.Sat -lt 30) { return }                               # barely used the PC today: nothing to sum up
         $title = 'That''s it for today'; $lead = 'Your reminders are done for the day. '
@@ -157,7 +169,7 @@ function Update-Posture([double]$sec, [double]$rem) {
     $script:PostureSec += $sec
     $limit = [double]$(if ($script:Posture -eq 'stand') { $script:S.DeskStandMinutes } else { $script:S.DeskSitMinutes }) * 60
     if ($script:PostureSec -lt $limit -or $script:Phase -ne 'Sitting' -or $rem -le [double]$script:S.WarnSeconds + 90) { return }
-    if (Get-BusyReason) { return }
+    if ((Get-BusyReason) -or (Test-QuietNow)) { return }
     if ($script:Posture -eq 'stand') {
         Set-Posture 'sit'
         Show-Toast 'Time to sit for a while' ('You''ve stood for {0} min. Lower the desk and sit comfortably.' -f $script:S.DeskStandMinutes) 10
@@ -274,7 +286,7 @@ function Invoke-Tick {
         if ($script:EyeEndAt -and (Get-Date) -ge $script:EyeEndAt) { $script:EyeEndAt = $null; Play-Soft }   # 20 seconds up: a soft sound, back to it
         if ($script:EyeSat -ge [double]$script:S.EyeMinutes * 60 -and $script:Phase -eq 'Sitting' -and $rem -gt [double]$script:S.WarnSeconds + 120) {
             $script:EyeSat = 0.0
-            if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting)) {
+            if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting) -and -not (Test-QuietNow)) {
                 Add-Stat 'Eye'
                 Show-Toast 'Rest your eyes' 'Look at something far away - about 6 metres (20 feet) - for 20 seconds. I''ll chime when it''s time.' 20
                 Play-Soft
@@ -283,7 +295,7 @@ function Invoke-Tick {
         }
     }
     # halfway between breaks, a gentle health tip (unless it would land right before the heads-up, or you're busy)
-    if ($script:S.TipsOn -and -not $script:TipShown -and $script:SatSeconds -ge $script:TargetSeconds / 2 -and $rem -gt [double]$script:S.WarnSeconds + 60 -and
+    if ($script:S.TipsOn -and -not $script:TipShown -and -not (Test-QuietNow) -and $script:SatSeconds -ge $script:TargetSeconds / 2 -and $rem -gt [double]$script:S.WarnSeconds + 60 -and
         -not ($script:S.HoldWhenBusy -and (Get-BusyReason))) {
         $script:TipShown = $true
         Show-Toast 'Health tip' (Get-NextTip) 10

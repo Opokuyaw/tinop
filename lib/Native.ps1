@@ -38,6 +38,16 @@ public static class SubNative {
     // 4 = presentation mode, 5 = free. 0 if it can't tell.
     [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
     public static int NotificationState() { try { int s; return SHQueryUserNotificationState(out s) == 0 ? s : 0; } catch { return 0; } }
+    // Windows' Do not disturb (Windows 11 notes it by turning notifications off: NOC_GLOBAL_SETTING_TOASTS_ENABLED = 0),
+    // or quiet time (6) from the busy check above.
+    public static bool DoNotDisturb() {
+        try {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings")) {
+                if (k != null) { object v = k.GetValue("NOC_GLOBAL_SETTING_TOASTS_ENABLED"); if (v is int && (int)v == 0) return true; }
+            }
+        } catch { }
+        return NotificationState() == 6;
+    }
 
     // Which app is using the microphone or camera right now, or null. Windows notes when each app starts and
     // stops using them (Settings > Privacy > Microphone shows the same thing). An app that crashed mid-call can
