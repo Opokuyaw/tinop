@@ -61,7 +61,7 @@ The mark is a **T drawn as an arrow pointing up**: a chevron for the head, a dot
 
 ## Illustration
 
-- The moving figure from the break screen is Tinop's only illustration (`illustration\tinop-figure-<pose>-on-dark/on-light.svg`). Its head is the gold dot from the mark.
+- The Tinop figure is the brand's only illustration (`illustration\tinop-figure-<pose>-on-dark/on-light.svg`): someone doing one of the moves a break asks for. Its head is the gold dot from the mark. It is for brand material only; the app itself doesn't show it.
 - Round strokes of one width, a solid round head; no faces, hands, clothes or outlines, so anyone can be the figure.
 - Every pose is a real move from a break: stand, reach, march, squat, open, balance, look, lunge. Show what the words say.
 - On dark: `ink` body, `gold-flat` head. On light: dark `ink` body, `gold-amber` head. A soft glow underfoot in the head's colour.

@@ -27,7 +27,7 @@ Everything needed to show Tinop the way it is meant to look and sound. The live 
 | `logo/*-512.png` | Every flat, one-colour and glyph version as a 512 px picture with a transparent background. |
 | `logo/tinop.ico` | The Windows icon (all sizes in one file). |
 | `make-logos.ps1` | Makes the flat, one-colour, glyph, small and lockup files from one set of shapes (drawn to PNG by Edge). Run it after any change to the shapes. |
-| `illustration/` | The figure from the break screen in eight still poses, for dark and light grounds (SVG). |
+| `illustration/` | The Tinop figure doing eight moves from the breaks, for dark and light grounds (SVG). For brand material; the app doesn't show it. |
 | `pattern/` | The rising-chevron pattern: seamless tiles in gold, navy and white, and previews. |
 | `social/` | Profile pictures, banners (X, LinkedIn, YouTube), posts, stories, and `tinop-social-preview.png`, the 1280 x 640 picture shown when the GitHub link is shared (GitHub: Settings > Social preview). |
 | `web/` | Favicons, home-screen icons, `site.webmanifest`, and `head.html` with the lines to paste into a web page. |

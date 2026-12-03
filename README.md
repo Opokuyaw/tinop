@@ -15,7 +15,7 @@ A small, free app for Windows 10 and 11 that lives by the clock, stays quiet whi
 
 - **Reminds you on a rhythm that suits you.** Pick a routine (Balanced, Pomodoro, Deep focus, Move often, Light touch) or set your own and save it.
 - **Gives you fair warning.** A heads-up appears a minute before each break, so you can finish your sentence or snooze. In the last few minutes, a pause in your typing or a switch to another app starts it early, at a natural stopping point.
-- **Makes the break count.** A calm full-screen break, on every monitor, tells you exactly what to do ("Do 10 calf raises") while a figure shows the move. It counts down only while you're away from the keyboard, and one break after another works a different part of the body. Every few breaks, a longer rest.
+- **Makes the break count.** A calm full-screen break, on every monitor, tells you exactly what to do ("Do 10 calf raises"). It counts down only while you're away from the keyboard, and one break after another works a different part of the body. Every few breaks, a longer rest.
 - **Waits when you're busy.** Breaks hold while you're on a call, presenting or in a full-screen app, and start once you're free. With Windows' Do not disturb on, Tinop keeps quiet.
 - **Plans around your calendar.** Paste your calendar's private link (Google, Outlook or iCloud) and breaks come before meetings, never during them.
 - **Looks after your music.** Videos pause for the break while your music keeps playing (or pauses too, if you prefer). Focus music can start your playlist when you get back to work, and never restarts music you paused yourself.

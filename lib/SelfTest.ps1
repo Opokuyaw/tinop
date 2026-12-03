@@ -385,9 +385,8 @@ $dd.Wrapped = 0; $dd.Sat = 600; $script:S.EndOfDayOn = $false; $script:LastToast
 $script:S.EndOfDayOn = $true
 $script:Stats = $keepStats; Save-Stats
 
-# guided moves: every activity has a move the figure knows, and breaks rotate around the body
-$known = @('reach', 'march', 'roll', 'calf', 'squat', 'open', 'twist', 'lunge', 'shake', 'tilt', 'wall', 'lean', 'balance', 'look', 'stand')
-Assert (-not @(@($script:Activities) + @($script:LongActivities) | Where-Object { $_.T -and $known -notcontains $_.M -or -not $_.A })) 'every activity has a move and a body area'
+# activities: every one names a body area, and breaks rotate around the body
+Assert (-not @(@($script:Activities) + @($script:LongActivities) | Where-Object { -not $_.T -or -not $_.A })) 'every activity has words and a body area'
 $areas = foreach ($i in 1..12) { (Select-Activity).A }
 $same = 0; for ($i = 1; $i -lt $areas.Count; $i++) { if ($areas[$i] -eq $areas[$i - 1]) { $same++ } }
 Assert ($same -eq 0) 'one break after another works a different part of the body'

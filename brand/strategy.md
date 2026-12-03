@@ -34,7 +34,7 @@ A world where getting up every half hour is as ordinary as saving your work.
 
 - A heads-up a minute before each break, and a snooze when you need one.
 - Breaks hold during calls, presentations, full-screen apps, calendar meetings and Windows' Do not disturb.
-- Each break names one specific move ("Do 10 calf raises") and shows it with a moving figure.
+- Each break names one specific move ("Do 10 calf raises"), and one break after another works a different part of the body.
 - The countdown runs only while you are away from the keyboard, so a break is a real break.
 - Everything stays on the PC; no account; open source under the MIT licence.
 
@@ -63,7 +63,7 @@ Tinop is a kind friend who happens to know about backs and eyes.
 Lead with one, support with the others.
 
 1. **It waits when you're busy.** Calls, meetings, presentations and Do not disturb hold the break until you're free.
-2. **It tells you exactly what to do.** One specific move per break, with a figure that shows it.
+2. **It tells you exactly what to do.** One specific move per break, a different part of the body each time.
 3. **It stays on your PC.** No account, no tracking, free and open source.
 
 ## Ready-made descriptions
@@ -74,7 +74,7 @@ Lead with one, support with the others.
 
 **Short (about 30 words):** Tinop lives by the clock and reminds you to stand up and move. It gives fair warning, waits for your calls and meetings, and tells you exactly what to do for a minute or two.
 
-**Long (about 70 words):** Tinop is a small, free app for Windows 10 and 11 that reminds you to stand up and move. It lives by the clock, stays quiet while you work and gives a minute's warning before each break. Breaks hold while you're on a call, presenting or in a meeting, and each one names a specific move, shown by a moving figure. Your settings and stats stay on your PC. Tinop is open source under the MIT licence.
+**Long (about 70 words):** Tinop is a small, free app for Windows 10 and 11 that reminds you to stand up and move. It lives by the clock, stays quiet while you work and gives a minute's warning before each break. Breaks hold while you're on a call, presenting or in a meeting, and each one names a specific move, working a different part of the body each time. Your settings and stats stay on your PC. Tinop is open source under the MIT licence.
 
 ## Name and signature
 

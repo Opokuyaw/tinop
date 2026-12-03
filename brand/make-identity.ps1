@@ -1,6 +1,6 @@
 # Tinop - make-identity.ps1
 # Builds the rest of the brand identity from the logo files (make-logos.ps1) and the pages in brand\templates:
-#   illustration\  the moving figure from the break screen, in still poses
+#   illustration\  the Tinop figure doing the moves from the breaks, in still poses
 #   pattern\       rising chevrons, from the head of the mark
 #   web\           favicons, home-screen icons and the web manifest
 #   social\        profile pictures, banners, posts and stories
@@ -55,10 +55,10 @@ function Save-Pdf([string]$page, [string]$pdf) {
     "  $([IO.Path]::GetFileName($pdf))"
 }
 
-# ---- 1. illustration: the figure from the break screen (lib\BreakScreen.ps1, BreakFx.Figure), in still poses.
-# Same bones and joints: hips at (60, 94) on a 120 x 160 canvas, legs 28 + 28, spine 36, arms 24 + 22, head 22 across,
+# ---- 1. illustration: the Tinop figure, in still poses (for brand material; the app does not show it).
+# Its bones and joints: hips at (60, 94) on a 120 x 160 canvas, legs 28 + 28, spine 36, arms 24 + 22, head 22 across,
 # strokes 7 wide with round ends. Angles in degrees, clockwise, as in the app:
-#   lean, body up/down, head tilt, left arm (shoulder, elbow), right arm, left leg (hip, knee), right leg.
+#   lean, body up/down, head tilt, left arm (shoulder, elbow), right arm, left leg (hip, knee), right leg (0 hangs straight down).
 $poses = [ordered]@{
     stand   = @(0, -1.5, 0, 16, 0, -16, 0, 9, 0, -9, 0)
     reach   = @(0, -5, 0, 152, 5, -152, -5, 7, 0, -7, 0)
@@ -79,7 +79,7 @@ function Get-Figure([double[]]$p, [string]$body, [string]$head, [string]$id) {
     $torso = "<g transform=""rotate($(F $p[0]))""><line y2=""-36""/><g transform=""translate(0 -38) rotate($(F $p[2]))""><circle cy=""-14"" r=""11"" fill=""$head"" stroke=""none""/></g>$arms</g>"
 @"
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160" role="img" aria-label="Tinop figure: $id">
-  <!-- The Tinop figure ($id), as drawn on the break screen. Made by brand\make-identity.ps1. -->
+  <!-- The Tinop figure ($id). Made by brand\make-identity.ps1. -->
   <defs><radialGradient id="ground"><stop offset="0" stop-color="$head" stop-opacity="0.35"/><stop offset="1" stop-color="$head" stop-opacity="0"/></radialGradient></defs>
   <ellipse cx="60" cy="152" rx="35" ry="5" fill="url(#ground)"/>
   <g transform="translate(60 $(F (94 + $p[1])))" stroke="$body" stroke-width="7" stroke-linecap="round" fill="none">$legs$torso</g>

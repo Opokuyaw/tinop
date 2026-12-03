@@ -410,7 +410,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $hkText = 'Keyboard shortcuts in any app: Ctrl+Alt+B for a break now, Ctrl+Alt+S to snooze'
     if ($script:HotKeyFails) { $hkText += ' (' + ($script:HotKeyFails -join ' and ') + ' already used by another app)' }
     $c.HotKeys = & $chk $hkText ([bool]$script:S.HotKeysOn); $c.HotKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0); & $add $c.HotKeys $null
-    $mText = 'Less motion: no drifting lights, particles, confetti or moving figure'
+    $mText = 'Less motion: no drifting lights, particles, hopping or confetti'
     if ([string]$script:S.ReducedMotion -notin 'on', 'off') { $mText += $(if (Test-WindowsAnimOff) { ' (on, like Windows'' animation setting)' } else { ' (follows Windows'' animation setting)' }) }
     $c.Motion = & $chk $mText (Test-ReducedMotion); & $add $c.Motion $null
     $eye = [System.Windows.Forms.FlowLayoutPanel]::new(); $eye.AutoSize = $true; $eye.WrapContents = $false; $eye.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)

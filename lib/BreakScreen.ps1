@@ -184,80 +184,6 @@ public static class BreakFx {
         check.BeginAnimation(Shape.StrokeDashOffsetProperty, d);
     }
 
-    // ---- the figure that shows the move: a stick figure whose joints turn between a few poses.
-    // A pose: lean, body up/down, head tilt, then the angles of the left arm (upper, lower), right arm, left leg
-    // (upper, lower) and right leg. Degrees; 0 hangs straight down; positive turns clockwise on screen, so the
-    // limbs on the left of the screen go outwards with positive angles and those on the right with negative.
-    static readonly double[] N = { 0, 0, 0, 20, 0, -20, 0, 9, 0, -9, 0 };
-    static double[] P(params double[] v) { return v; }
-    static double[] With(double[] b, params double[] pairs) { double[] r = (double[])b.Clone(); for (int i = 0; i + 1 < pairs.Length; i += 2) r[(int)pairs[i]] = pairs[i + 1]; return r; }
-    public static string[] Moves = { "reach", "march", "roll", "calf", "squat", "open", "twist", "lunge", "shake", "tilt", "wall", "lean", "balance", "look", "stand" };
-    static double[][] MovePoses(string move, out double stepMs) {
-        stepMs = 1400;
-        switch (move) {
-            case "reach":   return new[] { N, P(0, -5, 0, 152, 5, -152, -5, 7, 0, -7, 0) };
-            case "march":   stepMs = 450; return new[] { P(0, -2, 0, 40, 60, -20, 0, 32, -60, -9, 0), P(0, -2, 0, 20, 0, -40, -60, 9, 0, -32, 60) };
-            case "roll":    stepMs = 700; return new[] { With(N, 3, 22, 4, 12, 5, -22, 6, -12), With(N, 1, -3, 3, 6, 4, -6, 5, -6, 6, 6) };
-            case "calf":    stepMs = 900; return new[] { N, With(N, 1, -7) };
-            case "squat":   stepMs = 1300; return new[] { N, P(0, 13, 0, 85, 0, -85, 0, 50, -80, -50, 80) };
-            case "open":    stepMs = 1600; return new[] { With(N, 3, 25, 4, -30, 5, -25, 6, 30), With(N, 1, -1, 3, 42, 4, -62, 5, -42, 6, 62) };
-            case "twist":   stepMs = 1100; return new[] { With(N, 0, 4, 3, 90, 4, 0, 5, -60, 6, -60), With(N, 0, -4, 3, 60, 4, 60, 5, -90, 6, 0) };
-            case "lunge":   stepMs = 1400; return new[] { P(0, 3, 0, 20, 0, -20, 0, 25, -20, -25, 20), P(0, 5.5, 0, 24, 0, -24, 0, 35, -45, -35, 45) };
-            case "shake":   stepMs = 180; return new[] { With(N, 3, 30, 4, 25, 5, -30, 6, -25), With(N, 3, 26, 4, -20, 5, -26, 6, 20) };
-            case "tilt":    stepMs = 1500; return new[] { With(N, 2, -20), With(N, 2, 20) };
-            case "lean":    stepMs = 2000; return new[] { With(N, 3, 25, 4, -70, 5, -25, 6, 70), With(N, 1, -1.5, 2, -4, 3, 27, 4, -72, 5, -27, 6, 72) };
-            case "balance": stepMs = 1200; return new[] { P(0, 0, 0, 80, 0, -80, 0, 4, 0, -40, 80), P(3, 0, 0, 75, 5, -85, -5, 4, 0, -38, 78) };
-            case "look":    stepMs = 1800; return new[] { With(N, 2, -5, 5, -140, 6, -128), With(N, 2, 5, 5, -140, 6, -128) };
-            default:        stepMs = 2000; return new[] { N, With(N, 1, -1.5, 3, 16, 5, -16) };   // wall, stand: standing tall, breathing
-        }
-    }
-    static Canvas Limb(Canvas parent, double x, double y, double len, Brush b, double w, out RotateTransform rt) {
-        Canvas c = new Canvas(); Canvas.SetLeft(c, x); Canvas.SetTop(c, y);
-        rt = new RotateTransform(0); c.RenderTransform = rt;        // turns about the joint (the canvas's corner)
-        Line ln = new Line(); ln.X2 = 0; ln.Y2 = len; ln.Stroke = b; ln.StrokeThickness = w;
-        ln.StrokeStartLineCap = PenLineCap.Round; ln.StrokeEndLineCap = PenLineCap.Round;
-        c.Children.Add(ln); parent.Children.Add(c);
-        return c;
-    }
-    // Draws the figure for a move into a 120 x 160 canvas. still: one clear pose, no movement.
-    public static void Figure(Canvas c, string move, Color body, Color head, bool still) {
-        c.Children.Clear();
-        SolidColorBrush b = new SolidColorBrush(body); b.Freeze();
-        SolidColorBrush hb = new SolidColorBrush(head); hb.Freeze();
-        const double W = 7;
-        Ellipse ground = new Ellipse(); ground.Width = 70; ground.Height = 10; Canvas.SetLeft(ground, 25); Canvas.SetTop(ground, 147);
-        RadialGradientBrush gb = new RadialGradientBrush(); gb.GradientStops.Add(new GradientStop(Color.FromArgb(90, head.R, head.G, head.B), 0));
-        gb.GradientStops.Add(new GradientStop(Color.FromArgb(0, head.R, head.G, head.B), 1)); gb.Freeze(); ground.Fill = gb;
-        c.Children.Add(ground);
-        Canvas bodyC = new Canvas(); Canvas.SetLeft(bodyC, 60); Canvas.SetTop(bodyC, 94);
-        TranslateTransform bodyT = new TranslateTransform(); bodyC.RenderTransform = bodyT;
-        c.Children.Add(bodyC);
-        RotateTransform[] r = new RotateTransform[11];
-        Canvas legL = Limb(bodyC, -4, 0, 28, b, W, out r[7]); Limb(legL, 0, 28, 28, b, W, out r[8]);
-        Canvas legR = Limb(bodyC, 4, 0, 28, b, W, out r[9]);  Limb(legR, 0, 28, 28, b, W, out r[10]);
-        Canvas torso = new Canvas(); RotateTransform lean = new RotateTransform(0); torso.RenderTransform = lean; bodyC.Children.Add(torso);
-        Line spine = new Line(); spine.Y2 = -36; spine.Stroke = b; spine.StrokeThickness = W; spine.StrokeStartLineCap = PenLineCap.Round; spine.StrokeEndLineCap = PenLineCap.Round;
-        torso.Children.Add(spine);
-        Canvas headC = new Canvas(); Canvas.SetTop(headC, -38); RotateTransform tilt = new RotateTransform(0); headC.RenderTransform = tilt; torso.Children.Add(headC);
-        Ellipse hd = new Ellipse(); hd.Width = 22; hd.Height = 22; hd.Fill = hb; Canvas.SetLeft(hd, -11); Canvas.SetTop(hd, -25); headC.Children.Add(hd);
-        Canvas armL = Limb(torso, 0, -34, 24, b, W, out r[3]); Limb(armL, 0, 24, 22, b, W, out r[4]);
-        Canvas armR = Limb(torso, 0, -34, 24, b, W, out r[5]); Limb(armR, 0, 24, 22, b, W, out r[6]);
-        double step; double[][] poses = MovePoses(move, out step);
-        for (int k = 0; k < 11; k++) {
-            DependencyProperty dp = k == 1 ? TranslateTransform.YProperty : RotateTransform.AngleProperty;
-            Animatable target = k == 0 ? (Animatable)lean : k == 1 ? (Animatable)bodyT : k == 2 ? (Animatable)tilt : (Animatable)r[k];
-            double settle = poses[poses.Length > 1 ? 1 : 0][k];
-            if (still || poses.Length < 2) { target.SetValue(dp, settle); continue; }
-            DoubleAnimationUsingKeyFrames ka = new DoubleAnimationUsingKeyFrames();
-            ka.Duration = Ms(step * poses.Length); ka.RepeatBehavior = RepeatBehavior.Forever;
-            for (int i = 0; i <= poses.Length; i++) {
-                SineEase e = new SineEase(); e.EasingMode = EasingMode.EaseInOut;
-                ka.KeyFrames.Add(new EasingDoubleKeyFrame(poses[i % poses.Length][k], KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(step * i)), e));
-            }
-            Forever((IAnimatable)target, dp, ka);
-        }
-    }
-
     // confetti bursting out of a point, arcing up and falling away
     public static void Confetti(Canvas c, Point at, Color[] cols) {
         if (Still) return;
@@ -360,12 +286,7 @@ $script:BreakXaml = @'
       <TextBlock x:Name="Kicker" Text="STAND-UP BREAK" Foreground="__ACCENT__" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Center"/>
       <TextBlock x:Name="Title" Text="Time ketch, Tinop!" Foreground="#ECEEF2" FontWeight="SemiBold" FontSize="46" HorizontalAlignment="Center" Margin="0,6,0,0"/>
       <TextBlock x:Name="Activity" Foreground="#ECEEF2" FontSize="23" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="900" Margin="0,14,0,10" HorizontalAlignment="Center"/>
-      <Grid HorizontalAlignment="Center">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
-      <Viewbox x:Name="FigureBox" Grid.Column="0" Width="150" Height="200" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0">
-        <Canvas x:Name="Figure" Width="120" Height="160"/>
-      </Viewbox>
-      <Grid x:Name="Ring" Grid.Column="1" Width="340" Height="340" Margin="0,6" HorizontalAlignment="Center">
+      <Grid x:Name="Ring" Width="340" Height="340" Margin="0,6" HorizontalAlignment="Center">
         <Ellipse Width="230" Height="230" RenderTransformOrigin="0.5,0.5">
           <Ellipse.Fill><RadialGradientBrush><GradientStop Color="__ACCENT_A55__" Offset="0"/><GradientStop Color="__ACCENT_A00__" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
           <Ellipse.RenderTransform><ScaleTransform x:Name="GlowS" ScaleX="0.78" ScaleY="0.78"/></Ellipse.RenderTransform>
@@ -387,7 +308,6 @@ $script:BreakXaml = @'
         <TextBlock x:Name="Clock" Text="2:00" Foreground="#ECEEF2" FontWeight="SemiBold" FontSize="68" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,10" RenderTransformOrigin="0.5,0.5">
           <TextBlock.RenderTransform><ScaleTransform x:Name="ClockS"/></TextBlock.RenderTransform></TextBlock>
         <TextBlock x:Name="Breath" Text="BREATHE IN" Foreground="#969CA8" FontWeight="SemiBold" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,112,0,0"/>
-      </Grid>
       </Grid>
       <TextBlock x:Name="Status" Foreground="#969CA8" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="760" Margin="0,16,0,12" HorizontalAlignment="Center"/>
       <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Center">
@@ -424,11 +344,8 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     [BreakFx]::Still = Test-ReducedMotion
     foreach ($n in 'Root', 'Aurora', 'Motes', 'Burst', 'Content', 'Kicker', 'Title', 'Activity', 'Ring', 'Ticks', 'ArcGlow', 'Arc', 'HeadDot', 'Check',
                    'Clock', 'ClockS', 'Breath', 'GlowS', 'GlowRingS', 'Status', 'Buttons', 'Confirm', 'SnoozeBtn', 'SkipBtn', 'KeepBtn', 'SkipYesBtn', 'WaterBtn',
-                   'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipBox', 'Figure', 'FigureBox') { $ui[$n] = $win.FindName($n) }
+                   'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipBox') { $ui[$n] = $win.FindName($n) }
     $ui.Activity.Text = $activity.T
-    # the figure shows the move (standing still when you've asked for less motion)
-    try { [BreakFx]::Figure($ui.Figure, [string]$activity.M, (ConvertTo-Wpf $C_Text), (ConvertTo-Wpf $accent), [BreakFx]::Still) }
-    catch { $ui.FigureBox.Visibility = 'Collapsed'; Write-Log "figure: $_" }
     $ui.Tip.Text = Get-NextTip
     $ui.TipAt = Get-Date
 

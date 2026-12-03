@@ -150,7 +150,7 @@ function Save-Settings {
     try { $script:S | ConvertTo-Json -Depth 4 | Set-Content -Path $SettingsPath -Encoding UTF8 } catch { Write-Log "settings write: $_" }
 }
 
-# Less motion: no drifting lights, particles, hopping, confetti or moving figure, and windows appear without sliding.
+# Less motion: no drifting lights, particles, hopping or confetti, and windows appear without sliding.
 $script:MotionAt = [DateTime]::MinValue; $script:WindowsAnimOff = $false; $script:FakeAnimOff = $false
 function Test-WindowsAnimOff {
     if ($script:Headless) { return [bool]$script:FakeAnimOff }
