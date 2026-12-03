@@ -113,12 +113,12 @@ function Build-Tray {
     $script:MiSong = [System.Windows.Forms.ToolStripMenuItem]::new(''); $script:MiSong.Enabled = $false
     $script:MiPauseSong = [System.Windows.Forms.ToolStripMenuItem]::new('Pause music')
     $script:MiPauseSong.add_Click({
-        try { if (Test-FolderMusicPlaying) { $script:FolderPlayer.Player.Pause() } elseif ($script:FolderPlayer) { $script:FolderPlayer.Player.Play() } } catch { Write-Log "music pause: $_" }
+        try { if (Test-FolderMusicPlaying) { $script:FolderPlayer.Player.Pause(); Set-UserPausedMusic $true } elseif ($script:FolderPlayer) { $script:FolderPlayer.Player.Play(); Set-UserPausedMusic $false } } catch { Write-Log "music pause: $_" }   # your own pause/play
     })
     $script:MiNextSong = [System.Windows.Forms.ToolStripMenuItem]::new('Next song')
     $script:MiNextSong.add_Click({ try { if ($script:FolderPlayer) { [void]$script:FolderPlayer.List.MoveNext(); $script:FolderPlayer.Player.Play() } } catch { Write-Log "music next: $_" } })
     $script:MiStopSong = [System.Windows.Forms.ToolStripMenuItem]::new('Stop music')
-    $script:MiStopSong.add_Click({ try { Stop-FolderMusic } catch { Write-Log "music stop: $_" } })
+    $script:MiStopSong.add_Click({ try { Stop-FolderMusic; Set-UserPausedMusic $true } catch { Write-Log "music stop: $_" } })   # you stopped it: leave it stopped
     $script:MiSongSep = [System.Windows.Forms.ToolStripSeparator]::new()
     foreach ($it in @($script:MiSongSep, $script:MiSong, $script:MiPauseSong, $script:MiNextSong, $script:MiStopSong)) { [void]$miMusic.DropDownItems.Add($it) }
     $miMusic.add_DropDownOpening({ try { Update-MusicMenu } catch { Write-Log "music menu: $_" } })

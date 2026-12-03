@@ -26,30 +26,70 @@ function Get-MediaManager {
     }
     $script:MediaMgr
 }
-function Wait-MediaOp($op) { $t = $script:AsTaskBool.Invoke($null, @($op)); [void]$t.Wait(2000) }
+# When Tinop itself last pressed play or pause, so a change it caused is never taken for something you did.
+$script:MediaActAt = [DateTime]::MinValue
+function Set-MediaActed { $script:MediaActAt = [DateTime]::UtcNow }
+function Wait-MediaOp($op) { Set-MediaActed; $t = $script:AsTaskBool.Invoke($null, @($op)); [void]$t.Wait(2000) }
+
+# ---- music or video? Music keeps playing through a break; videos pause.
+# Windows doesn't always say which a player is (browsers often call everything "music"), so Tinop goes by the player:
+# music apps (and the YouTube Music app) are music; browser tabs are videos unless the page names an album, as music
+# sites do; anything else is whatever Windows reports, a video when unsure.
+$script:MusicAppPattern = 'spotify|AppleMusic|AppleInc\.|iTunes|foobar2000|AIMP|MusicBee|winamp|Deezer|TIDAL|AmazonMusic|Audacious|MediaMonkey|Qobuz|SoundCloud'
+$script:BrowserPattern = '^(chrome|msedge|firefox|opera|brave|vivaldi|Microsoft\.MicrosoftEdge|308046B0AF4A39CB)'   # (the last is Firefox's id)
+function Get-MediaAlbum($session) {
+    try {
+        if (-not $script:AsTaskProps) {
+            $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+                $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+            $script:AsTaskProps = $asTask.MakeGenericMethod([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+        }
+        $t = $script:AsTaskProps.Invoke($null, @($session.TryGetMediaPropertiesAsync()))
+        if ($t.Wait(1500)) { return [string]$t.Result.AlbumTitle }
+    } catch {}
+    ''
+}
+function Test-MusicPlayer($session, [string]$album = $null) {
+    $id = [string]$session.SourceAppUserModelId
+    if ($id -eq $script:OwnMediaId) { return $true }                                       # Tinop's own folder player
+    $yt = Find-YtMusicApp
+    if ($yt -and $id -match (Get-AppIdPattern $yt.AppId)) { return $true }                  # the YouTube Music app
+    if ($id -match $script:MusicAppPattern) { return $true }
+    $type = ''; try { $type = [string]$session.GetPlaybackInfo().PlaybackType } catch {}
+    if ($type -eq 'Video') { return $false }
+    if ($id -match $script:BrowserPattern) {
+        if (-not $PSBoundParameters.ContainsKey('album')) { $album = Get-MediaAlbum $session }
+        return [bool]$album                                                                   # a music site names an album; a video doesn't
+    }
+    $type -eq 'Music'
+}
+
 $script:FolderPaused = $false
 function Suspend-Media {
     $script:PausedMedia = @()
     $script:FolderPaused = $false
     if ($script:Headless -or -not $script:S.PauseMedia) { return }
+    $music = [bool]$script:S.PauseMusicToo          # off: your music keeps playing through the break
     # Tinop's own music (a folder you chose) is paused directly
-    if (Test-FolderMusicPlaying) { try { $script:FolderPlayer.Player.Pause(); $script:FolderPaused = $true } catch {} }
+    if ($music -and (Test-FolderMusicPlaying)) { try { Set-MediaActed; $script:FolderPlayer.Player.Pause(); $script:FolderPaused = $true } catch {} }
     if (-not $script:MediaReady) { return }
     try {
         $mgr = Get-MediaManager
         if (-not $mgr) { return }
         foreach ($s in $mgr.GetSessions()) {
-            if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing' -and -not ($script:FolderPaused -and [string]$s.SourceAppUserModelId -eq $script:OwnMediaId)) {
-                Wait-MediaOp $s.TryPauseAsync()
-                $script:PausedMedia += [string]$s.SourceAppUserModelId
-            }
+            $id = [string]$s.SourceAppUserModelId
+            if ($id -eq $script:OwnMediaId) { continue }                                     # Tinop's own player: handled above
+            if ([string]$s.GetPlaybackInfo().PlaybackStatus -ne 'Playing') { continue }
+            if (-not $music -and (Test-MusicPlayer $s)) { continue }                          # music keeps playing
+            Wait-MediaOp $s.TryPauseAsync()
+            $script:PausedMedia += $id
         }
     } catch { Write-Log "pause media: $_" }
 }
 function Resume-Media {
     $ids = @($script:PausedMedia); $script:PausedMedia = @()
     $own = $script:FolderPaused; $script:FolderPaused = $false
-    if ($own -and $script:S.ResumeMedia -and $script:FolderPlayer -and -not $script:Headless) { try { $script:FolderPlayer.Player.Play() } catch {} }
+    if ($own -and $script:S.ResumeMedia -and $script:FolderPlayer -and -not $script:Headless) { try { Set-MediaActed; $script:FolderPlayer.Player.Play() } catch {} }
     if ($script:Headless -or $ids.Count -eq 0 -or -not $script:S.ResumeMedia -or -not $script:MediaReady) { return }
     try {
         $mgr = Get-MediaManager
@@ -58,6 +98,50 @@ function Resume-Media {
             if ($ids -contains [string]$s.SourceAppUserModelId -and [string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Paused') { Wait-MediaOp $s.TryPlayAsync() }
         }
     } catch { Write-Log "resume media: $_" }
+}
+
+# ---- did you pause your music yourself? Then focus music leaves it paused (for the rest of the day).
+# Every 5 seconds Tinop notes which players are playing. Music that goes from playing to paused without Tinop doing
+# it (no break pause, no button of Tinop's in the last few seconds) was paused by you. Playing music again yourself,
+# or "Play now" / "Try it now", clears it; so does a new day.
+$script:UserPausedMusic = $false
+$script:UserPausedOn = $null
+$script:MediaSeen = @{}
+$script:MediaWatchAt = [DateTime]::MinValue
+function Test-UserPausedMusic { $script:UserPausedMusic -and $script:UserPausedOn -eq (Get-Date).Date }
+function Set-UserPausedMusic([bool]$paused) { $script:UserPausedMusic = $paused; $script:UserPausedOn = $(if ($paused) { (Get-Date).Date } else { $null }) }
+# $current: player id -> @{ St = playback status; Music = $true/$false, or Session = the player (checked only when
+# its status changes, since telling music from video can mean asking the player for its album) }
+function Test-EntryIsMusic($e) { if ($e.ContainsKey('Music')) { [bool]$e.Music } else { Test-MusicPlayer $e.Session } }
+function Update-MusicPauseState([hashtable]$current) {
+    $byTinop = ([DateTime]::UtcNow - $script:MediaActAt).TotalSeconds -lt 6
+    foreach ($id in $current.Keys) {
+        $st = [string]$current[$id].St; $was = [string]$script:MediaSeen[$id]
+        if ($st -eq $was) { continue }
+        if ($st -eq 'Playing') {
+            if (Test-EntryIsMusic $current[$id]) { Set-UserPausedMusic $false }              # music is playing again
+        } elseif ($was -eq 'Playing' -and $st -eq 'Paused' -and -not $byTinop -and $script:PausedMedia -notcontains $id) {
+            if (Test-EntryIsMusic $current[$id]) { Set-UserPausedMusic $true }               # you paused it
+        }
+    }
+    $script:MediaSeen = @{}
+    foreach ($id in $current.Keys) { $script:MediaSeen[$id] = [string]$current[$id].St }
+}
+function Watch-Music {
+    if ($script:Headless -or -not $script:MediaReady) { return }
+    if (([DateTime]::UtcNow - $script:MediaWatchAt).TotalSeconds -lt 5) { return }
+    $script:MediaWatchAt = [DateTime]::UtcNow
+    $current = @{}
+    try {
+        $mgr = Get-MediaManager; if (-not $mgr) { return }
+        foreach ($s in @($mgr.GetSessions())) {
+            $id = [string]$s.SourceAppUserModelId
+            if ($id -eq $script:OwnMediaId) { continue }                                     # Tinop's own player: below
+            $current[$id] = @{ St = [string]$s.GetPlaybackInfo().PlaybackStatus; Session = $s }
+        }
+    } catch { return }
+    if ($script:FolderPlayer) { $current['tinop-folder'] = @{ St = [string]$script:FolderPlayer.Player.PlaybackSession.PlaybackState; Music = $true } }
+    Update-MusicPauseState $current
 }
 
 # ---------------------------------------------------------------- focus music
@@ -191,7 +275,7 @@ function Get-MusicFiles([string]$source, [int]$max = 500) {
 function Start-FolderMusic([string]$folder, [switch]$Fresh) {
     $folder = $folder.Trim().Trim('"')
     $fp = $script:FolderPlayer
-    if (-not $Fresh -and $fp -and $fp.Folder -eq $folder) { $fp.Player.Play(); return $true }   # carry on where it was
+    if (-not $Fresh -and $fp -and $fp.Folder -eq $folder) { Set-MediaActed; $fp.Player.Play(); return $true }   # carry on where it was
     $songs = @(Get-MusicFiles $folder)
     if ($songs.Count -eq 0) { return $false }
     Stop-FolderMusic
@@ -214,7 +298,7 @@ function Start-FolderMusic([string]$folder, [switch]$Fresh) {
     $mp = [Windows.Media.Playback.MediaPlayer]::new()
     $mp.Volume = [Math]::Max(0, [Math]::Min(100, [int]$script:S.FocusMusicVolume)) / 100.0   # its own volume, separate from Tinop's sounds
     $mp.Source = $list
-    $mp.Play()
+    Set-MediaActed; $mp.Play()
     $script:FolderPlayer = @{ Player = $mp; List = $list; Folder = $folder; Count = $songs.Count; Names = $songs }
     $true
 }
@@ -229,7 +313,7 @@ function Get-FolderSongName {
 }
 function Stop-FolderMusic {
     if (-not $script:FolderPlayer) { return }
-    try { $script:FolderPlayer.Player.Pause(); $script:FolderPlayer.Player.Dispose() } catch {}
+    try { Set-MediaActed; $script:FolderPlayer.Player.Pause(); $script:FolderPlayer.Player.Dispose() } catch {}
     $script:FolderPlayer = $null; $script:FolderPaused = $false
 }
 # why: 'start' (you started work), 'break' (a break ended), 'manual' (tray menu) or 'try' (Settings button)
@@ -239,6 +323,9 @@ function Request-FocusMusic([string]$why, [string]$target = $null, [string]$star
         $when = [string]$script:S.FocusMusicWhen
         if ($when -eq 'manual' -or ($why -eq 'break' -and $when -ne 'every')) { return }
     }
+    # music you paused yourself today stays paused: only you (Play now / Try it now) start it again
+    if ($why -in 'start', 'break' -and (Test-UserPausedMusic)) { $script:MusicSkipped = $why; return }
+    if ($why -in 'manual', 'try') { Set-UserPausedMusic $false }
     # (a [string] parameter turns $null into '', so check whether one was given at all)
     if (-not $PSBoundParameters.ContainsKey('target')) { $target = [string]$script:S.FocusMusic }
     [void]$script:MusicRequests.Add($why); $script:LastMusicTarget = $target

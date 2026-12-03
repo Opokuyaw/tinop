@@ -20,6 +20,7 @@ $script:Defaults = [ordered]@{
     TickWholeHeadsUp  = $false
     TipsOn            = $true
     PauseMedia        = $true
+    PauseMusicToo     = $false
     ResumeMedia       = $true
     FocusMusicOn      = $false
     FocusMusic        = ''

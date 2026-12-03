@@ -109,6 +109,7 @@ function Invoke-Tick {
     $delta = ($now - $script:LastTick).TotalSeconds
     $script:LastTick = $now
 
+    if ($script:S.FocusMusicOn) { try { Watch-Music } catch {} }   # notices when you pause your music yourself
     if ($script:Phase -eq 'Break') { Update-Break $delta; Update-Tray; return }
     if ($delta -gt 120) { Register-Rest $delta; $script:MusicArmed = $true; Reset-Cycle; Update-Tray; return }   # PC was asleep - you were away
 

@@ -411,7 +411,9 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     # let go of the slider to hear the new volume
     $c.Vol.add_MouseUp({ param($s, $e) $old = $script:S.Volume; $script:S.Volume = $s.Value; Play-Sfx 'ding'; $script:S.Volume = $old })
     & $add 'Volume of Tinop sounds (music has its own)' $c.Vol
-    $c.PauseM = & $chk 'Pause videos and music (YouTube, Spotify...) when a break starts' ([bool]$script:S.PauseMedia); & $add $c.PauseM $null
+    $c.PauseM = & $chk 'Pause videos (YouTube and others) when a break starts - your music keeps playing' ([bool]$script:S.PauseMedia); & $add $c.PauseM $null
+    $c.PauseMusic = & $chk 'Pause music too' ([bool]$script:S.PauseMusicToo); & $add $c.PauseMusic $null
+    $c.PauseMusic.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2))
     $c.ResumeM = & $chk 'Play them again when the break ends' ([bool]$script:S.ResumeMedia); & $add $c.ResumeM $null
     $c.ResumeM.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2))
     # focus music: a summary and a button that opens its own small window
@@ -492,6 +494,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.TickWholeHeadsUp  = [bool]$c.Whole.Checked
         $script:S.TipsOn            = [bool]$c.Tips.Checked
         $script:S.PauseMedia        = [bool]$c.PauseM.Checked
+        $script:S.PauseMusicToo     = [bool]$c.PauseMusic.Checked
         $script:S.ResumeMedia       = [bool]$c.ResumeM.Checked
         $script:S.Volume            = [int]$c.Vol.Value
         $script:S.ActiveHoursOn     = [bool]$c.Hours.Checked

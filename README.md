@@ -17,7 +17,7 @@ A small, free app for Windows 10 and 11 that lives by the clock, stays quiet whi
 - **Gives you fair warning.** A heads-up appears a minute before each break, so you can finish your sentence or snooze.
 - **Makes the break count.** A calm full-screen break tells you exactly what to do ("Do 10 calf raises"), counts down only while you're away from the keyboard, and shows a health tip. Every few breaks, a longer rest.
 - **Waits when you're busy.** Breaks hold while you're on a call, presenting or in a full-screen app, and start once you're free.
-- **Looks after your music.** Videos and music pause for the break and can carry on afterwards. Focus music can start your playlist when you get back to work.
+- **Looks after your music.** Videos pause for the break while your music keeps playing (or pauses too, if you prefer). Focus music can start your playlist when you get back to work, and never restarts music you paused yourself.
 - **Shows your week.** Left-click the icon for breaks done, time moving, your streak and a day-by-day chart.
 
 <p align="center">

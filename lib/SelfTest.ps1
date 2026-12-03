@@ -141,6 +141,48 @@ Assert (Test-Path (Join-Path $SoundDir 'heart.wav')) 'countdown sounds generated
 Suspend-Media; Resume-Media
 Assert ($script:PausedMedia.Count -eq 0) 'media pause/resume is safe when nothing was paused'
 Assert ($script:S.PauseMedia -and $script:S.ResumeMedia) 'pausing and resuming media is on by default'
+Assert (-not $script:S.PauseMusicToo) 'by default breaks pause videos but leave music playing'
+
+# music or video: music keeps playing through a break
+function New-FakePlayer([string]$id, [string]$type = '') {
+    $o = [pscustomobject]@{ SourceAppUserModelId = $id; T = $type }
+    $o | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackType = $this.T; PlaybackStatus = 'Playing' } }; $o
+}
+$script:YtMusicAppAt = [DateTime]::UtcNow; $script:YtMusicApp = @{ File = 'x'; Args = 'x'; AppId = 'cinhimbnkkaeohfgghhklpknlkffjgod' }
+Assert (Test-MusicPlayer (New-FakePlayer 'Chrome._crx_cinhiknlkffjgod.UserData.Profile3' 'Music')) 'the YouTube Music app is music'
+Assert (Test-MusicPlayer (New-FakePlayer 'Spotify.exe')) 'Spotify is music'
+Assert (-not (Test-MusicPlayer (New-FakePlayer 'Chrome.UserData.Profile3' 'Music') '')) 'a YouTube video in a Chrome tab is a video (even when Chrome calls it music)'
+Assert (Test-MusicPlayer (New-FakePlayer 'MSEdge' 'Music') 'Lofi Beats') 'a music site in a browser (it names an album) is music'
+Assert (-not (Test-MusicPlayer (New-FakePlayer 'Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic' 'Video'))) 'Media Player playing a video is a video'
+Assert (Test-MusicPlayer (New-FakePlayer 'Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic' 'Music')) 'Media Player playing music is music'
+Assert (-not (Test-MusicPlayer (New-FakePlayer 'SomeApp.exe' ''))) 'unsure means video (paused)'
+Assert (Test-MusicPlayer (New-FakePlayer $script:OwnMediaId '')) "Tinop's own folder player is music"
+$script:YtMusicAppAt = [DateTime]::MinValue; $script:YtMusicApp = $null
+
+# music you pause yourself stays paused when the next focus session starts
+$keepOn = $script:S.FocusMusicOn; $script:S.FocusMusicOn = $true; $script:S.FocusMusicWhen = 'every'; $script:PausedUntil = $null
+$script:MediaSeen = @{}; $script:MediaActAt = [DateTime]::MinValue; $script:PausedMedia = @(); Set-UserPausedMusic $false
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true }; tab = @{ St = 'Playing'; Music = $false } }
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true }; tab = @{ St = 'Paused'; Music = $false } }
+Assert (-not (Test-UserPausedMusic)) 'pausing a video is not pausing your music'
+Update-MusicPauseState @{ yt = @{ St = 'Paused'; Music = $true }; tab = @{ St = 'Paused'; Music = $false } }
+Assert (Test-UserPausedMusic) 'Tinop notices when you pause your music'
+$script:MusicRequests.Clear(); $script:MusicSkipped = $null
+Request-FocusMusic 'start'; Request-FocusMusic 'break'
+Assert ($script:MusicRequests.Count -eq 0 -and $script:MusicSkipped -eq 'break') 'so it does not start it again at the next focus session or after a break'
+$script:UserPausedOn = (Get-Date).Date.AddDays(-1); Request-FocusMusic 'start'
+Assert ($script:MusicRequests.Count -eq 1) 'a new day starts fresh'
+Set-UserPausedMusic $true; Request-FocusMusic 'manual'
+Assert (-not (Test-UserPausedMusic) -and $script:MusicRequests.Count -eq 2) 'Play now always plays, and clears your pause'
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true } }; Set-UserPausedMusic $false
+$script:MediaActAt = [DateTime]::UtcNow; Update-MusicPauseState @{ yt = @{ St = 'Paused'; Music = $true } }
+Assert (-not (Test-UserPausedMusic)) "a pause Tinop made itself isn't taken for yours"
+$script:MediaActAt = [DateTime]::MinValue; Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true } }; $script:PausedMedia = @('yt')
+Update-MusicPauseState @{ yt = @{ St = 'Paused'; Music = $true } }
+Assert (-not (Test-UserPausedMusic)) "music a break paused isn't taken for your pause"
+$script:PausedMedia = @(); Set-UserPausedMusic $true; Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true } }
+Assert (-not (Test-UserPausedMusic)) 'playing your music again clears it'
+$script:S.FocusMusicOn = $keepOn; $script:MusicRequests.Clear(); $script:MediaSeen = @{}
 foreach ($style in $script:TickStyles.Keys) { Play-Tick $style }   # every countdown sound choice works
 
 # health tips: one halfway between breaks, and no repeats until every tip has been shown
