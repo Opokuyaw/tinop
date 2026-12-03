@@ -4,7 +4,7 @@
 
 # ---------------------------------------------------------------- full-screen break
 # The main screen's break is a WPF window, so the moving light, particles, glow and confetti are drawn
-# by the graphics card and stay smooth. Other monitors get a simple dimmed screen.
+# by the graphics card and stay smooth. Every monitor gets one (or, if you choose, the others are just dimmed).
 function ConvertTo-Wpf($c, [int]$a = 255) { [System.Windows.Media.Color]::FromArgb([byte]$a, $c.R, $c.G, $c.B) }
 function ConvertTo-Hex($c) { '#{0:X2}{1:X2}{2:X2}' -f $c.R, $c.G, $c.B }
 
@@ -452,12 +452,12 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     # water: count a glass (stands out when the activity is about water)
     if ($script:S.WaterOn) {
         if ($activity.Water) { $ui.WaterBtn.Background = [System.Windows.Media.SolidColorBrush]::new((ConvertTo-Wpf $accent)); $ui.WaterBtn.Foreground = [System.Windows.Media.SolidColorBrush]::new((ConvertTo-Wpf $C_Bg)) }
-        $ui.WaterBtn.Add_Click({ param($s, $e) try { $n = Add-Water; $s.Content = 'Water noted - ' + (Format-Glasses $n) + ' today'; $s.IsEnabled = $false } catch { Write-Log "water: $_" } })
+        $ui.WaterBtn.Add_Click({ try { $n = Add-Water; foreach ($u in Get-BreakUIs) { $u.WaterBtn.Content = 'Water noted - ' + (Format-Glasses $n) + ' today'; $u.WaterBtn.IsEnabled = $false } } catch { Write-Log "water: $_" } })
     } else { $ui.WaterBtn.Visibility = 'Collapsed' }
     foreach ($b in $ui.SnoozeBtn, $ui.SkipBtn, $ui.KeepBtn, $ui.SkipYesBtn, $ui.WaterBtn) { $b.Add_PreviewMouseDown({ try { Play-Pop } catch {} }) }
     $ui.SnoozeBtn.Add_Click({ try { Invoke-Snooze } catch { Write-Log "break-snooze: $_" } })
-    $ui.SkipBtn.Add_Click({ $script:BreakUI.Buttons.Visibility = 'Collapsed'; $script:BreakUI.Confirm.Visibility = 'Visible' })
-    $ui.KeepBtn.Add_Click({ $script:BreakUI.Confirm.Visibility = 'Collapsed'; $script:BreakUI.Buttons.Visibility = 'Visible' })
+    $ui.SkipBtn.Add_Click({ foreach ($u in Get-BreakUIs) { $u.Buttons.Visibility = 'Collapsed'; $u.Confirm.Visibility = 'Visible' } })
+    $ui.KeepBtn.Add_Click({ foreach ($u in Get-BreakUIs) { $u.Confirm.Visibility = 'Collapsed'; $u.Buttons.Visibility = 'Visible' } })
     $ui.SkipYesBtn.Add_Click({ try { Invoke-Skip } catch { Write-Log "break-skip: $_" } })
     $win.Add_Closing({ param($s, $e) if (-not $script:AllowBreakClose) { $e.Cancel = $true } })
     $ui
@@ -465,15 +465,16 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
 
 # Moves the progress arc, its glowing head and the lit tick marks to a fraction 0..1.
 function Set-RingProgress([double]$v) {
-    $ui = $script:BreakUI
-    if (-not $ui) { return }
-    $ui.LitCount = [BreakFx]::SetRing($ui.Arc, $ui.ArcGlow, $ui.HeadDot, $ui.TickLines, $ui.TickOn, $ui.TickOffMajor, $ui.TickOff, $v, [int]$ui.LitCount)
+    foreach ($ui in Get-BreakUIs) {
+        $ui.LitCount = [BreakFx]::SetRing($ui.Arc, $ui.ArcGlow, $ui.HeadDot, $ui.TickLines, $ui.TickOn, $ui.TickOffMajor, $ui.TickOff, $v, [int]$ui.LitCount)
+    }
 }
+# The main screen's break window, then the one on each other screen (when every screen gets the full break).
+function Get-BreakUIs { @(@($script:BreakUI) + @($script:BreakMirrors) | Where-Object { $_ }) }
 
-function Start-BreakEntrance { $ui = $script:BreakUI; [BreakFx]::Entrance($ui.Root, $ui.Aurora, $ui.Content) }
+function Start-BreakEntrance { foreach ($ui in Get-BreakUIs) { [BreakFx]::Entrance($ui.Root, $ui.Aurora, $ui.Content) } }
 
-function Start-ConfettiBurst {
-    $ui = $script:BreakUI
+function Start-ConfettiBurst($ui) {
     $c = $ui.Ring.TranslatePoint([System.Windows.Point]::new(170, 170), $ui.Root)
     $cols = [System.Windows.Media.Color[]]@((ConvertTo-Wpf $ui.Accent), (ConvertTo-Wpf $ui.Accent2), [System.Windows.Media.Colors]::White, (ConvertTo-Wpf (Rgb 255 214 102)), (ConvertTo-Wpf $script:BreakAccentB))
     [BreakFx]::Confetti($ui.Burst, $c, $cols)
@@ -527,15 +528,18 @@ function Start-Break {
 
     $script:BreakForms = [System.Collections.ArrayList]::new()
     $script:BreakUI = $null
+    $script:BreakMirrors = [System.Collections.ArrayList]::new()
     if (-not $script:Headless) {
         foreach ($scr in [System.Windows.Forms.Screen]::AllScreens) {
-            if ($scr.Primary) {
+            # the full break on the main screen, and on the others too unless you've chosen a dimmed screen there
+            if ($scr.Primary -or $script:S.BreakAllScreens) {
                 try {
-                    $script:BreakUI = New-BreakWindow $scr $accent (Mix-Color $accent ([System.Drawing.Color]::White) 0.5) $activity
-                    if ($script:BreakIsLong) { $script:BreakUI.Kicker.Text = 'LONGER BREAK  -  {0} MIN' -f $script:S.LongBreakMinutes }
+                    $u = New-BreakWindow $scr $accent (Mix-Color $accent ([System.Drawing.Color]::White) 0.5) $activity
+                    if ($script:BreakIsLong) { $u.Kicker.Text = 'LONGER BREAK  -  {0} MIN' -f $script:S.LongBreakMinutes }
+                    if ($scr.Primary) { $script:BreakUI = $u } else { [void]$script:BreakMirrors.Add($u) }
+                    continue
                 }
-                catch { Write-Log ('break window: ' + $_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage) }
-                continue
+                catch { Write-Log ('break window: ' + $_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage); if ($scr.Primary) { continue } }
             }
             $f = [System.Windows.Forms.Form]::new()
             $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.Bounds = $scr.Bounds
@@ -551,12 +555,15 @@ function Start-Break {
             [void]$script:BreakForms.Add($f)
         }
         foreach ($f in $script:BreakForms) { $f.Show() }
-        if ($script:BreakUI) {
+        if (Get-BreakUIs) {
             Update-Break 0
             Set-RingProgress 0
-            $w = $script:BreakUI.Win
-            try { [System.Windows.Forms.Integration.ElementHost]::EnableModelessKeyboardInterop($w) } catch {}
-            $w.Show(); $w.Activate() | Out-Null
+            foreach ($u in @($script:BreakMirrors) + @($script:BreakUI)) {      # the main screen's last, so it has the focus
+                if (-not $u) { continue }
+                try { [System.Windows.Forms.Integration.ElementHost]::EnableModelessKeyboardInterop($u.Win) } catch {}
+                $u.Win.Show()
+            }
+            if ($script:BreakUI) { $script:BreakUI.Win.Activate() | Out-Null }
             Start-BreakEntrance
         }
         Start-Anim
@@ -581,14 +588,13 @@ function Update-Break([double]$delta) {
     if ($script:BreakLeft -le 0) { Complete-Break; return }
 
     $script:RingTarget = 1 - ($script:BreakLeft / [Math]::Max(1, $script:BreakTotal))
-    $ui = $script:BreakUI
-    if (-not $ui) { return }
+    $uis = @(Get-BreakUIs)
+    if (-not $uis) { return }
     $newText = Format-Clock $script:BreakLeft
-    if ($away -and $delta -gt 0 -and $newText -ne $ui.Clock.Text -and -not $script:BreakFadeOutAt) {
-        Play-Tick                                    # the clock ticks while it is counting
-        [BreakFx]::Pulse($ui.ClockS)                 # and the digits give a small pulse
-
-    }
+    $tick = $away -and $delta -gt 0 -and $newText -ne $uis[0].Clock.Text -and -not $script:BreakFadeOutAt
+    if ($tick) { Play-Tick }                         # the clock ticks while it is counting
+    foreach ($ui in $uis) {
+    if ($tick) { [BreakFx]::Pulse($ui.ClockS) }     # and the digits give a small pulse
     $ui.Clock.Text = $newText
     $dim = $(if ($away) { 1.0 } else { 0.4 })
     $ui.Clock.Opacity = $dim; $ui.Arc.Opacity = $dim; $ui.ArcGlow.Opacity = 0.4 * $dim
@@ -601,6 +607,7 @@ function Update-Break([double]$delta) {
         $ui.Tip.Text = Get-NextTip; $ui.TipAt = Get-Date
         [BreakFx]::Fade($ui.Tip, 0, 1, 700, 0)
     }
+    }
 }
 
 function Complete-Break {
@@ -609,8 +616,7 @@ function Complete-Break {
     Add-MovedMinutes ($script:BreakTotal / 60)
     if ($script:BreakIsLong) { $script:SessionsSinceLong = 0 } else { $script:SessionsSinceLong++ }
     $today = (Get-TodayStats).Done
-    $ui = $script:BreakUI
-    if ($ui) {
+    foreach ($ui in Get-BreakUIs) {
         $ui.Title.Text = $(if ($script:BreakIsLong) { 'Well rested!' } else { 'Nice work!' })
         $ui.Activity.Text = 'That is {0} stand-up break{1} today. Next one in {2} min.' -f $today, $(if ($today -eq 1) { '' } else { 's' }), $script:S.IntervalMinutes
         $ui.Status.Text = 'Welcome back.'
@@ -620,7 +626,7 @@ function Complete-Break {
         [BreakFx]::Fade($ui.Clock, 1, 0, 250, 0); [BreakFx]::Fade($ui.Breath, 1, 0, 250, 0)
         [BreakFx]::DrawCheck($ui.Check)
 
-        try { Start-ConfettiBurst } catch { Write-Log "confetti: $_" }
+        try { Start-ConfettiBurst $ui } catch { Write-Log "confetti: $_" }
     }
     Play-Done
     $script:BreakDoneAt = (Get-Date).AddSeconds(3.8)
@@ -641,9 +647,9 @@ function Close-BreakForms([switch]$Animate, [switch]$NoMusic) {
     if ($Animate -and -not $script:Headless -and $script:BreakActive) {
         if (-not $script:BreakFadeOutAt) {
             $script:BreakFadeOutAt = [DateTime]::UtcNow   # the animation loop finishes the close
-            if ($script:BreakUI) {
-                $script:BreakUI.Buttons.IsEnabled = $false
-                [BreakFx]::Fade($script:BreakUI.Root, 1, 0, 320, 0)
+            foreach ($u in Get-BreakUIs) {
+                $u.Buttons.IsEnabled = $false
+                [BreakFx]::Fade($u.Root, 1, 0, 320, 0)
             }
         }
         Start-Anim
@@ -653,8 +659,8 @@ function Close-BreakForms([switch]$Animate, [switch]$NoMusic) {
     # end the break screen's never-ending animations, or WPF keeps drawing them after the window is gone
     if (-not $script:Headless -and ('BreakFx' -as [type])) { try { [void][BreakFx]::StopAll() } catch { Write-Log "stop animations: $_" } }
     foreach ($f in @($script:BreakForms)) { if ($f) { try { $f.Close(); $f.Dispose() } catch {} } }
-    if ($script:BreakUI) { try { $script:BreakUI.Win.Close() } catch {} }
-    $script:BreakForms = $null; $script:BreakUI = $null
+    foreach ($u in Get-BreakUIs) { try { $u.Win.Close() } catch {} }
+    $script:BreakForms = $null; $script:BreakUI = $null; $script:BreakMirrors = $null
     $script:BreakActive = $false
     $script:BreakFadeOutAt = $null
     $script:AllowBreakClose = $false
@@ -694,14 +700,14 @@ function Invoke-Anim {
             if ($k -ge 1) { $k = 1; $script:BreakFadedIn = $true }
             foreach ($f in @($script:BreakForms)) { if ($f) { $f.Opacity = 0.97 * (Get-EaseOut $k) } }
         }
-        if ($script:BreakUI) {
+        if (Get-BreakUIs) {
             # the ring glides smoothly to its new position; the WPF window animates everything else itself
             $script:RingShown += ($script:RingTarget - $script:RingShown) * 0.1
             if ([Math]::Abs($script:RingShown - $script:RingDrawn) -gt 0.0005) { Set-RingProgress $script:RingShown; $script:RingDrawn = $script:RingShown }
             if (-not $script:BreakDoneAt) {
                 $ph = ((($now - $script:BreakShownAt).TotalMilliseconds) % 8000) / 8000   # 4 s in, 4 s out
                 $label = $(if ($ph -lt 0.5) { 'BREATHE IN' } else { 'BREATHE OUT' })
-                if ($script:BreakUI.Breath.Text -ne $label) { $script:BreakUI.Breath.Text = $label }
+                foreach ($u in Get-BreakUIs) { if ($u.Breath.Text -ne $label) { $u.Breath.Text = $label } }
             }
         }
     }

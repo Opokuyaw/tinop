@@ -35,6 +35,7 @@ $script:Defaults = [ordered]@{
     EndOfDayOn        = $true
     EndOfDayHours     = 8
     HotKeysOn         = $true
+    BreakAllScreens   = $true
     StandingDeskOn    = $false
     DeskSitMinutes    = 45
     DeskStandMinutes  = 15

@@ -372,6 +372,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.Idle     = & $num 1 30 $script:S.IdleResetMinutes;   & $add 'Away from the PC this long counts as a break (minutes)' $c.Idle
     $c.Away  = & $chk 'Break timer only counts down while I am away from the keyboard and mouse' ([bool]$script:S.AwayOnlyCountdown); & $add $c.Away $null
     $c.Busy  = & $chk 'Wait while I am on a call or using a full-screen app (presentations, games, videos)' ([bool]$script:S.HoldWhenBusy); & $add $c.Busy $null
+    $c.AllScr = & $chk 'Show the full break screen on every monitor (off: the other monitors are just dimmed)' ([bool]$script:S.BreakAllScreens); & $add $c.AllScr $null
     $c.Natural = & $chk 'Start breaks at a natural pause - when I stop typing or switch apps - up to 3 minutes early' ([bool]$script:S.NaturalPause); & $add $c.Natural $null
     $c.Tips = & $chk 'Show a health tip halfway between breaks' ([bool]$script:S.TipsOn); & $add $c.Tips $null
     # calendar: take breaks before meetings, never during them
@@ -540,6 +541,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.AwayOnlyCountdown = [bool]$c.Away.Checked
         $script:S.HoldWhenBusy      = [bool]$c.Busy.Checked
         $script:S.NaturalPause      = [bool]$c.Natural.Checked
+        $script:S.BreakAllScreens   = [bool]$c.AllScr.Checked
         $script:S.DailyGoal         = [int]$c.Goal.Value
         $script:S.WaterOn           = [bool]$c.Water.Checked
         $script:S.EndOfDayOn        = [bool]$c.Eod.Checked
