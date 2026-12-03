@@ -31,6 +31,7 @@ $script:Defaults = [ordered]@{
     HoldWhenBusy      = $true
     NaturalPause      = $true
     DailyGoal         = 8
+    WaterOn           = $true
     CalendarOn        = $false
     CalendarUrl       = ''
     CalendarLead      = 10
@@ -188,6 +189,9 @@ function Add-SittingTime([double]$seconds, [double]$stretch) {
     if ($stretch / 60 -gt [double]$day.Longest) { $day.Longest = [Math]::Round($stretch / 60, 1) }
     if (([DateTime]::UtcNow - $script:StatsSavedAt).TotalMinutes -ge 5 -and -not $script:Headless) { Save-Stats }
 }
+# A glass of water drunk (from the break screen or the tray menu); returns today's count.
+function Add-Water { Add-Stat 'Water'; [int](Get-TodayStats).Water }
+function Format-Glasses([int]$n) { '{0} glass{1}' -f $n, $(if ($n -eq 1) { '' } else { 'es' }) }
 function Add-MovedMinutes([double]$minutes) {
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
     $day.Moved = [Math]::Round([double]$day.Moved + $minutes, 1)   # an unknown (null) day starts counting here, from 0

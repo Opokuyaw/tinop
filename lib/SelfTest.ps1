@@ -367,6 +367,12 @@ Assert ((Get-WeekSummary).SnoozePeak -eq -1 -and (Get-Insight (Get-WeekSummary))
 $d0.Done = 8; Assert ((Get-Insight (Get-WeekSummary)) -like "Today's goal reached*") 'goal reached'
 Show-Week -NoShow; $script:WeekForm.Dispose(); $script:WeekForm = $null
 Assert ((Format-Duration 45) -eq '45 min' -and (Format-Duration 65) -eq '1h 05') 'durations read naturally'
+# water: counted per day, from the break screen or the tray menu
+$script:Stats = @{}
+Assert ((Add-Water) -eq 1 -and (Add-Water) -eq 2 -and (Get-WeekSummary).Water -eq 2) 'glasses of water add up today and this week'
+Update-Tray -Menu; Assert ($script:MiWater.Available -and $script:MiWater.Text -like '*(2 today)') 'the tray menu shows the glasses so far'
+$script:S.WaterOn = $false; Update-Tray -Menu; Assert (-not $script:MiWater.Available) 'the water counter can be turned off'; $script:S.WaterOn = $true
+Assert ((Format-Glasses 1) -eq '1 glass' -and (Format-Glasses 3) -eq '3 glasses') 'one glass, three glasses'
 $script:Stats = $keepStats; Save-Stats
 
 # guided moves: every activity has a move the figure knows, and breaks rotate around the body

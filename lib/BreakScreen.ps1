@@ -384,6 +384,7 @@ $script:BreakXaml = @'
       </Grid>
       <TextBlock x:Name="Status" Foreground="#969CA8" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="760" Margin="0,16,0,12" HorizontalAlignment="Center"/>
       <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Center">
+        <Button x:Name="WaterBtn" Style="{StaticResource Btn}" Content="+ Glass of water"/>
         <Button x:Name="SnoozeBtn" Style="{StaticResource Btn}" Content="Snooze"/>
         <Button x:Name="SkipBtn" Style="{StaticResource Link}" Content="Skip this break"/>
       </StackPanel>
@@ -414,7 +415,7 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     $win = [System.Windows.Markup.XamlReader]::Parse($xaml)
     $ui = @{ Win = $win; Accent = $accent; Accent2 = $accent2 }
     foreach ($n in 'Root', 'Aurora', 'Motes', 'Burst', 'Content', 'Kicker', 'Title', 'Activity', 'Ring', 'Ticks', 'ArcGlow', 'Arc', 'HeadDot', 'Check',
-                   'Clock', 'ClockS', 'Breath', 'GlowS', 'GlowRingS', 'Status', 'Buttons', 'Confirm', 'SnoozeBtn', 'SkipBtn', 'KeepBtn', 'SkipYesBtn',
+                   'Clock', 'ClockS', 'Breath', 'GlowS', 'GlowRingS', 'Status', 'Buttons', 'Confirm', 'SnoozeBtn', 'SkipBtn', 'KeepBtn', 'SkipYesBtn', 'WaterBtn',
                    'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipBox', 'Figure', 'FigureBox') { $ui[$n] = $win.FindName($n) }
     $ui.Activity.Text = $activity.T
     # the figure shows the move (standing still when you've asked for less motion)
@@ -440,7 +441,12 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     [BreakFx]::Breath($ui.GlowS); [BreakFx]::Breath($ui.GlowRingS)
     [BreakFx]::Hop([System.Windows.Media.TranslateTransform[]]@($ui.LogoHeadT, $ui.LogoDotT, $ui.LogoTailT), 900)
 
-    foreach ($b in $ui.SnoozeBtn, $ui.SkipBtn, $ui.KeepBtn, $ui.SkipYesBtn) { $b.Add_PreviewMouseDown({ try { Play-Pop } catch {} }) }
+    # water: count a glass (stands out when the activity is about water)
+    if ($script:S.WaterOn) {
+        if ($activity.Water) { $ui.WaterBtn.Background = [System.Windows.Media.SolidColorBrush]::new((ConvertTo-Wpf $accent)); $ui.WaterBtn.Foreground = [System.Windows.Media.SolidColorBrush]::new((ConvertTo-Wpf $C_Bg)) }
+        $ui.WaterBtn.Add_Click({ param($s, $e) try { $n = Add-Water; $s.Content = 'Water noted - ' + (Format-Glasses $n) + ' today'; $s.IsEnabled = $false } catch { Write-Log "water: $_" } })
+    } else { $ui.WaterBtn.Visibility = 'Collapsed' }
+    foreach ($b in $ui.SnoozeBtn, $ui.SkipBtn, $ui.KeepBtn, $ui.SkipYesBtn, $ui.WaterBtn) { $b.Add_PreviewMouseDown({ try { Play-Pop } catch {} }) }
     $ui.SnoozeBtn.Add_Click({ try { Invoke-Snooze } catch { Write-Log "break-snooze: $_" } })
     $ui.SkipBtn.Add_Click({ $script:BreakUI.Buttons.Visibility = 'Collapsed'; $script:BreakUI.Confirm.Visibility = 'Visible' })
     $ui.KeepBtn.Add_Click({ $script:BreakUI.Confirm.Visibility = 'Collapsed'; $script:BreakUI.Buttons.Visibility = 'Visible' })

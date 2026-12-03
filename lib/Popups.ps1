@@ -156,7 +156,8 @@ function Show-Week([switch]$NoShow) {
     })
     $chart.add_MouseLeave({ param($s, $e) $script:WeekHover = -1; $script:WeekTip.Hide($s); $s.Invalidate() })
     $t.Controls.Add($chart)
-    $foot = New-Label ('Skipped {0}  -  Snoozed {1}  -  hover a day for details' -f $w.Skipped, $w.Snoozed) (Fnt 8.5) $C_Muted $width
+    $water = $(if ($w.Water -gt 0) { '  -  Water {0}' -f $w.Water } else { '' })
+    $foot = New-Label ('Skipped {0}  -  Snoozed {1}{2}  -  hover a day for details' -f $w.Skipped, $w.Snoozed, $water) (Fnt 8.5) $C_Muted $width
     $foot.Anchor = 'Left'; $foot.Margin = [System.Windows.Forms.Padding]::new((Px 1), (Px 4), 0, 0)
     $t.Controls.Add($foot)
 

@@ -125,6 +125,8 @@ function Build-Tray {
     $script:MiMusic = $miMusic
     Update-MusicMenu
 
+    $script:MiWater = [System.Windows.Forms.ToolStripMenuItem]::new('I drank a glass of water')
+    $script:MiWater.add_Click({ try { $n = Add-Water; Show-Toast 'Water noted' ("That's {0} today. Nice." -f (Format-Glasses $n)) 5 } catch { Write-Log "water: $_" } })
     $miTip = [System.Windows.Forms.ToolStripMenuItem]::new('Show me a health tip')
     $miTip.add_Click({ try { Show-Toast 'Health tip' (Get-NextTip) 12 } catch { Write-Log "tip: $_" } })
     $miSettings = [System.Windows.Forms.ToolStripMenuItem]::new('Settings...')
@@ -155,6 +157,7 @@ function Build-Tray {
     [void]$m.Items.Add($script:MiResume)
     [void]$m.Items.Add($miRoutine)
     [void]$m.Items.Add($miMusic)
+    [void]$m.Items.Add($script:MiWater)
     [void]$m.Items.Add($miTip)
     [void]$m.Items.Add($miSettings)
     [void]$m.Items.Add($miCheck)
@@ -181,6 +184,8 @@ function Update-Tray([switch]$Menu) {
         $td = Get-TodayStats
         $streak = Get-Streak
         $script:MiToday.Text = 'Today: {0} done, {1} skipped   Streak: {2} day{3}' -f $td.Done, $td.Skipped, $streak, $(if ($streak -eq 1) { '' } else { 's' })
+        $script:MiWater.Visible = [bool]$script:S.WaterOn
+        $script:MiWater.Text = $(if ($td.Water -gt 0) { 'I drank a glass of water ({0} today)' -f $td.Water } else { 'I drank a glass of water' })
     }
     $script:MiResume.Visible = [bool]$script:PausedUntil
     $script:MiUpdate.Visible = [bool]$script:Update

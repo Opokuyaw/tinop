@@ -400,6 +400,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     # ---- Habits: a daily goal and the little extras
     $t = & $newTab 'Habits'
     $c.Goal = & $num 1 30 $script:S.DailyGoal; & $add 'Daily goal (breaks a day, shown in Your week)' $c.Goal
+    $c.Water = & $chk 'Count glasses of water (a button on the break screen and in the tray menu)' ([bool]$script:S.WaterOn); & $add $c.Water $null
     # (habits-extra)
 
     # ---- Sounds & music
@@ -517,6 +518,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.HoldWhenBusy      = [bool]$c.Busy.Checked
         $script:S.NaturalPause      = [bool]$c.Natural.Checked
         $script:S.DailyGoal         = [int]$c.Goal.Value
+        $script:S.WaterOn           = [bool]$c.Water.Checked
         # (habits-save)
         $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
         $script:S.CalendarOn        = [bool]$c.CalOn.Checked
