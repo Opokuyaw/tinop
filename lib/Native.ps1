@@ -77,6 +77,27 @@ public class QuietForm : Form {
         get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x08000000 | 0x00000008 | 0x00000080; cp.ClassStyle |= 0x00020000; return cp; }
     }
 }
+// Keyboard shortcuts that work in any app (Ctrl+Alt+B and so on). A hidden window receives Windows'
+// "hot key pressed" message; Pressed fires on Tinop's own thread with the shortcut's id in LastId.
+public class HotKeys : NativeWindow, IDisposable {
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    readonly List<int> ids = new List<int>();
+    public int LastId;
+    public event EventHandler Pressed;
+    public HotKeys() { CreateHandle(new CreateParams()); }
+    // mods: 1 Alt, 2 Ctrl, 4 Shift, 8 Win (0x4000 = don't repeat while held). False if another app already has it.
+    public bool Add(int id, uint mods, Keys key) {
+        if (RegisterHotKey(Handle, id, mods | 0x4000, (uint)key)) { ids.Add(id); return true; }
+        return false;
+    }
+    public void Clear() { foreach (int id in ids) UnregisterHotKey(Handle, id); ids.Clear(); }
+    protected override void WndProc(ref Message m) {
+        if (m.Msg == 0x0312) { LastId = m.WParam.ToInt32(); EventHandler h = Pressed; if (h != null) h(this, EventArgs.Empty); return; }
+        base.WndProc(ref m);
+    }
+    public void Dispose() { Clear(); DestroyHandle(); }
+}
 // The Tinop logo: a T drawn as an arrow - a thick chevron head with the stem following into its notch.
 public static class Mark {
     static GraphicsPath RoundRect(float x, float y, float w, float h, float r) {

@@ -34,6 +34,7 @@ $script:Defaults = [ordered]@{
     WaterOn           = $true
     EndOfDayOn        = $true
     EndOfDayHours     = 8
+    HotKeysOn         = $true
     CalendarOn        = $false
     CalendarUrl       = ''
     CalendarLead      = 10

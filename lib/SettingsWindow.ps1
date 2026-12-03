@@ -406,6 +406,9 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.EodH = & $num 2 14 $script:S.EndOfDayHours
     $eodL = [System.Windows.Forms.Label]::new(); $eodL.Text = 'hours at my desk'; $eodL.AutoSize = $true; $eodL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
     $eod.Controls.AddRange(@($c.Eod, $c.EodH, $eodL)); & $add $eod $null
+    $hkText = 'Keyboard shortcuts in any app: Ctrl+Alt+B for a break now, Ctrl+Alt+S to snooze'
+    if ($script:HotKeyFails) { $hkText += ' (' + ($script:HotKeyFails -join ' and ') + ' already used by another app)' }
+    $c.HotKeys = & $chk $hkText ([bool]$script:S.HotKeysOn); $c.HotKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0); & $add $c.HotKeys $null
     # (habits-extra)
 
     # ---- Sounds & music
@@ -526,6 +529,8 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.WaterOn           = [bool]$c.Water.Checked
         $script:S.EndOfDayOn        = [bool]$c.Eod.Checked
         $script:S.EndOfDayHours     = [int]$c.EodH.Value
+        $hkWas = [bool]$script:S.HotKeysOn; $script:S.HotKeysOn = [bool]$c.HotKeys.Checked
+        if ($hkWas -ne $script:S.HotKeysOn) { Start-HotKeys }
         # (habits-save)
         $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
         $script:S.CalendarOn        = [bool]$c.CalOn.Checked

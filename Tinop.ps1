@@ -100,6 +100,7 @@ $warm = [System.Windows.Forms.Timer]::new(); $warm.Interval = 4000
 $warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })
 $warm.Start()
 Start-CalendarTimer   # reads your calendar link every 15 minutes (does nothing until it's set)
+Start-HotKeys       # Ctrl+Alt+B / Ctrl+Alt+S in any app
 Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $UpdateRepo is set)
 
 [System.Windows.Forms.Application]::Run()
@@ -108,5 +109,6 @@ $script:Clock.Stop()
 try { Save-Stats } catch {}          # the last few minutes of sitting time
 try { Stop-FolderMusic } catch {}
 $script:Tray.Visible = $false
+if ($script:HotKeys) { try { $script:HotKeys.Dispose() } catch {} }
 $script:Tray.Dispose()
 try { $script:Mutex.ReleaseMutex() } catch {}

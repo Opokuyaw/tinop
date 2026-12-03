@@ -530,6 +530,16 @@ $script:FakeBusy = 'call:Zoom'; $script:FakeIdle = 30; Step-Tick; Assert (-not $
 $script:FakeBusy = ''; Step-Tick; Assert ($script:Phase -eq 'Warning' -and $script:NaturalTaken) 'a typing pause in the last minutes: the heads-up comes now'
 Hide-Warning; $script:Phase = 'Sitting'; $script:S.NaturalPause = $false; $script:FakeIdle = 0; $script:FakeFg = $null; Reset-Cycle
 
+# keyboard shortcuts
+$script:Phase = 'Sitting'; Reset-Cycle; $script:LastToast = ''
+Invoke-HotKey 2; Assert ($script:LastToast -eq 'Nothing to snooze yet' -and $script:SnoozesUsed -eq 0) 'Ctrl+Alt+S with no break near: nothing is snoozed'
+Invoke-HotKey 1; Assert ($script:Phase -eq 'Break') 'Ctrl+Alt+B: a break now'
+Invoke-HotKey 2; Assert ($script:Phase -eq 'Sitting' -and $script:SnoozesUsed -eq 1) 'Ctrl+Alt+S during a break snoozes it'
+$script:SnoozesUsed = [int]$script:S.MaxSnoozes; Start-Break; Invoke-HotKey 2; Assert ($script:Phase -eq 'Break' -and $script:LastToast -eq 'No snoozes left') 'no snoozes left: the break stays'
+Invoke-Skip; Reset-Cycle
+$hk = [HotKeys]::new(); $okB = $hk.Add(901, 3, [System.Windows.Forms.Keys]::F13); $hk.Dispose()
+Assert $okB 'a shortcut can be registered with Windows and released again'
+
 # updates: reading GitHub's answer about the latest release
 Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'
 Assert ($script:S.UpdateCheck) 'the daily update check is on by default'

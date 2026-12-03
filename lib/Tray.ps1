@@ -74,6 +74,7 @@ function Build-Tray {
     $script:MiToday = [System.Windows.Forms.ToolStripMenuItem]::new('Today: -')
     $script:MiToday.Enabled = $false
     $miNow = [System.Windows.Forms.ToolStripMenuItem]::new('Stand up now')
+    $miNow.ShortcutKeyDisplayString = 'Ctrl+Alt+B'; $script:MiNow = $miNow
     $miNow.add_Click({ try { Start-Break; Update-Tray } catch { Write-Log "now: $_" } })
 
     $miPause = [System.Windows.Forms.ToolStripMenuItem]::new('Turn off for a while')
@@ -194,4 +195,36 @@ function Update-Tray([switch]$Menu) {
     elseif ($script:Phase -eq 'Break' -or (Get-Remaining) -le 300) { $icon = $script:IconOrange }
     else { $icon = $script:IconGreen }
     if (-not [object]::ReferenceEquals($script:Tray.Icon, $icon)) { $script:Tray.Icon = $icon }
+}
+
+# ---------------------------------------------------------------- keyboard shortcuts (work in any app)
+# Ctrl+Alt+B: a break now.  Ctrl+Alt+S: snooze the heads-up or the break on screen.
+$script:HotKeys = $null
+$script:HotKeyFails = @()
+function Start-HotKeys {
+    if ($script:Headless) { return }
+    try {
+        if ($script:HotKeys) { $script:HotKeys.Clear() }
+        else {
+            $script:HotKeys = [HotKeys]::new()
+            $script:HotKeys.add_Pressed({ try { Invoke-HotKey $script:HotKeys.LastId } catch { Write-Log "shortcut: $_" } })
+        }
+        $script:HotKeyFails = @()
+        if ($script:S.HotKeysOn) {
+            if (-not $script:HotKeys.Add(1, 3, [System.Windows.Forms.Keys]::B)) { $script:HotKeyFails += 'Ctrl+Alt+B' }   # 3 = Ctrl+Alt
+            if (-not $script:HotKeys.Add(2, 3, [System.Windows.Forms.Keys]::S)) { $script:HotKeyFails += 'Ctrl+Alt+S' }
+            if ($script:HotKeyFails) { Write-Log ('shortcuts already used by another app: ' + ($script:HotKeyFails -join ', ')) }
+        }
+    } catch { Write-Log "shortcuts: $_" }
+    if ($script:MiNow) { $script:MiNow.ShowShortcutKeys = [bool]$script:S.HotKeysOn -and $script:HotKeyFails -notcontains 'Ctrl+Alt+B' }
+}
+function Invoke-HotKey([int]$id) {
+    if ($id -eq 1) {
+        if ($script:Phase -ne 'Break') { Start-Break; Update-Tray }
+    } elseif ($id -eq 2) {
+        if ($script:Phase -eq 'Break' -or $script:Phase -eq 'Warning') {
+            if ($script:SnoozesUsed -ge [int]$script:S.MaxSnoozes) { Show-Toast 'No snoozes left' 'This break is one to take. It will be quick.' 5 }
+            else { Invoke-Snooze }
+        } else { Show-Toast 'Nothing to snooze yet' (Get-StatusText) 5 }
+    }
 }
