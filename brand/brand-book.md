@@ -11,14 +11,21 @@ The mark is a **T drawn as an arrow pointing up**: a chevron for the head, a dot
 
 ## Logo
 
-- Use `tinop-mark.svg` (Logos). The mark ALWAYS sits on its rounded navy tile (`tile-navy` to `tile-plum`); never place the gold shapes straight onto a page.
+- Use `tinop-mark.svg` (Logos). The full-colour mark ALWAYS sits on its rounded navy tile (`tile-navy` to `tile-plum`); never place the gold gradient shapes straight onto a page.
 - Keep clear space of a quarter of the tile's width on every side.
-- Smallest size: 16px (the tray icon). Below 32px drop the glow (the app does this automatically).
+- Smallest size: 16px (the tray icon). At 32px and below use `tinop-mark-small.svg`: the same shapes on whole pixels, with wider gaps and no glow (the app draws this version itself at those sizes).
+- Pick the version by what the medium can reproduce, best first:
+  1. **Full colour** `tinop-mark.svg`: screens, the app, the web, anything printed in full colour.
+  2. **Flat** `tinop-mark-flat.svg`: one navy and one gold (`gold-flat`), no gradients or glow. For print, stickers, embroidery and anywhere effects smear.
+  3. **One colour** `tinop-mark-onecolour-navy/black/white.svg`: the tile in one ink with the shapes cut out, so the ground shows through. For single-ink print, stamps, watermarks.
+  4. **Glyph** `tinop-glyph-gold/navy/black/white.svg`: the shapes alone, in one solid colour, with no tile. Only where a tile can't work (engraving, a small mark on a sleeve, a favicon on a navy page). Gold only on navy or dark grounds; never the gradient without the tile.
+- **Lockups** (mark and name together): `tinop-lockup-horizontal-on-dark/on-light.svg` for headers and documents, `tinop-lockup-stacked-on-dark/on-light.svg` for covers and square spaces. The name is already turned into outlines, so no font is needed. Choose the file for the ground it sits on (`on-light`: dark name; `on-dark`: light name). Don't rebuild a lockup by typing the name next to the mark.
+- All these files are made by `brand\make-logos.ps1` from one set of shapes; change the shapes there and run it again, so every version stays the same.
 - The tile's corner is `radius-tile` at 64px, a quarter of the side: scale the radius with the tile.
 - Do not recolour, outline, rotate, stretch, add shadows, or put the mark on a photo.
 - Three states, and only these: **on** (gold, `gold-sun` to `gold-amber`), **break soon** (`signal-coral` to `signal-red`, when the next break is under 5 minutes away), **paused** (`paused-light` to `paused-dark`, when Tinop is off or outside active hours). The tile stays navy in every state.
 - Lockup: the tile, then the word **Tinop** in Poppins SemiBold, cap height about half the tile, gap of a quarter tile. Write it "Tinop": capital T, never "TINOP" or "tinop".
-- For app stores and installers use `tinop-app-icon-256.png`.
+- For app stores and installers use `tinop-mark-256.png` (or `tinop-mark-512.png` / `tinop-mark-1024.png` where a store asks for more).
 
 ## Colour
 
