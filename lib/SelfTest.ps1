@@ -623,6 +623,17 @@ Assert (-not (Test-UpdatesSetUp) -or $UpdateRepo -match '/') 'the update check i
 
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow
+Assert ($script:SetCtl.Tabs.TabCount -eq 4 -and $script:SetCtl.Tabs.Names[3] -eq 'Sounds & music' -and $script:SetCtl.Start -is [System.Windows.Forms.ComboBox] -and $script:SetCtl.Start.Items.Count -ge 96) 'Settings has its four pages, and times are picked from a list'
+Assert ($script:SetCtl.LongEvery.AccessibleName -and $script:SetCtl.Interval.AccessibleName -eq 'Remind me to stand every' -and $script:SetCtl.CalUrl.AccessibleName) 'Settings fields have names for screen readers'
+Assert ((Get-HoursProblem $true '09:00' '09:00') -like '*same*' -and -not (Get-HoursProblem $true '22:00' '02:00') -and -not (Get-HoursProblem $false '' '')) 'active hours: the same time twice is refused, overnight is fine'
+Assert ((Get-CalendarProblem $true 'http://x.com/a.ics') -like '*https*' -and (Get-CalendarProblem $true ' ') -like 'Paste*' -and -not (Get-CalendarProblem $true 'webcal://x.com/a.ics') -and -not (Get-CalendarProblem $false 'nonsense')) 'a calendar link that will not work is caught on Save'
+$script:S.CalendarOn = $true; $script:S.CalendarUrl = 'not a link'; Assert (-not (Test-CalendarOn)) 'a broken calendar link does not count as set up'
+$script:S.CalendarOn = $false; $script:S.CalendarUrl = ''
+$tcs = [System.Threading.Tasks.TaskCompletionSource[string]]::new(); $tcs.SetResult('<html>sign in</html>')
+Assert ((Read-CalendarResult $tcs.Task).Text -like "*doesn't lead to a calendar*") 'a link to a web page is not a calendar'
+$tcs = [System.Threading.Tasks.TaskCompletionSource[string]]::new(); $tcs.SetException([Exception]::new('No internet.')); $script:CalTask = $tcs.Task; $oldStatus = $script:CalStatus
+Receive-CalendarFetch; Assert ($script:CalStatusBad -and $script:CalStatus -like 'Last check at *No internet. Tinop keeps*') 'a failed calendar read is kept for Settings to show'
+$script:CalStatusBad = $false; $script:CalStatus = $oldStatus
 $script:MiToday.Text = 'Today: -'
 Update-Tray
 Assert ($script:Tray.Text -like 'Tinop - *' -and $script:MiToday.Text -eq 'Today: -') 'tray text; the stats wait until the menu opens'

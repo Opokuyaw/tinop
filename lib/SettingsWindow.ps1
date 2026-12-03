@@ -15,11 +15,13 @@ function Read-RoutineName($owner) {
     $tb = [System.Windows.Forms.TextBox]::new(); $tb.Width = Px 320; $tb.MaxLength = 30
     $tb.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, (Px 12))
     $bp = [System.Windows.Forms.FlowLayoutPanel]::new(); $bp.AutoSize = $true; $bp.FlowDirection = 'RightToLeft'; $bp.Anchor = 'Right'
-    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Save'; $ok.AutoSize = $true; $ok.DialogResult = 'OK'
+    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Save'; $ok.AutoSize = $true; $ok.DialogResult = 'OK'; $ok.Tag = 'primary'
     $no = [System.Windows.Forms.Button]::new(); $no.Text = 'Cancel'; $no.AutoSize = $true; $no.DialogResult = 'Cancel'
     $bp.Controls.AddRange(@($ok, $no))
     $p.Controls.AddRange(@($l, $tb, $bp)); $p.Location = [System.Drawing.Point]::new((Px 14), (Px 12)); $d.Controls.Add($p)
     $d.AcceptButton = $ok; $d.CancelButton = $no
+    $tb.AccessibleName = 'Routine name'
+    Set-SettingsLook $d
     $r = $d.ShowDialog($owner); $name = $tb.Text; $d.Dispose()
     if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $name.Trim()) { return $name.Trim() }
 }
@@ -29,7 +31,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $f = [System.Windows.Forms.Form]::new()
     $f.Text = 'Tinop - Focus music'
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.ShowInTaskbar = $false
-    $f.StartPosition = $(if ($owner) { 'CenterParent' } else { 'CenterScreen' }); $f.TopMost = $true
+    $f.StartPosition = $(if ($owner) { 'CenterParent' } else { 'CenterScreen' })
     if ($script:IconGreen) { $f.Icon = $script:IconGreen }
     $f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'; $f.Font = Fnt 10
     $f.Padding = [System.Windows.Forms.Padding]::new((Px 16))
@@ -62,7 +64,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $m.KLocal = [System.Windows.Forms.RadioButton]::new(); $m.KLocal.Text = 'Music on this PC'; $m.KLocal.AutoSize = $true; $m.KLocal.Checked = ($kind -eq 'local')
     $b.Controls.Add($m.KLocal)
     $m.LocalRow = & $flow; [void](& $indent $m.LocalRow)
-    $m.Local = [System.Windows.Forms.TextBox]::new(); $m.Local.Width = Px 290; $m.Local.Margin = [System.Windows.Forms.Padding]::new(0, (Px 2), (Px 6), 0)
+    $m.Local = [System.Windows.Forms.TextBox]::new(); $m.Local.Width = Px 290; $m.Local.AccessibleName = 'Music folder, song or playlist file'; $m.Local.Margin = [System.Windows.Forms.Padding]::new(0, (Px 2), (Px 6), 0)
     if ($kind -eq 'local') { $m.Local.Text = [string]$script:S.FocusMusic }
     $m.Folder = [System.Windows.Forms.Button]::new(); $m.Folder.Text = 'Folder...'; $m.Folder.AutoSize = $true; $m.Folder.Margin = [System.Windows.Forms.Padding]::new(0)
     $m.File = [System.Windows.Forms.Button]::new(); $m.File.Text = 'File...'; $m.File.AutoSize = $true; $m.File.Margin = [System.Windows.Forms.Padding]::new((Px 4), 0, 0, 0)
@@ -83,7 +85,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $m.KLink = [System.Windows.Forms.RadioButton]::new(); $m.KLink.Text = 'A playlist link (YouTube Music, YouTube, Spotify...)'; $m.KLink.AutoSize = $true
     $m.KLink.Checked = ($kind -eq 'link'); $m.KLink.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, 0)
     $b.Controls.Add($m.KLink)
-    $m.Link = [System.Windows.Forms.TextBox]::new(); $m.Link.Width = Px 420; [void](& $indent $m.Link 2 0)
+    $m.Link = [System.Windows.Forms.TextBox]::new(); $m.Link.Width = Px 420; $m.Link.AccessibleName = 'Playlist link'; [void](& $indent $m.Link 2 0)
     if ($kind -eq 'link') { $m.Link.Text = [string]$script:S.FocusMusic }
     $b.Controls.Add($m.Link)
     $m.LinkHint = & $indent (& $hint '') 2 4
@@ -108,7 +110,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $b.Controls.Add($m.StartBox)
 
     $b.Controls.Add((& $head 'When'))
-    $m.When = [System.Windows.Forms.ComboBox]::new(); $m.When.DropDownStyle = 'DropDownList'; $m.When.Width = Px 330
+    $m.When = [System.Windows.Forms.ComboBox]::new(); $m.When.DropDownStyle = 'DropDownList'; $m.When.Width = Px 330; $m.When.AccessibleName = 'When to play'; $m.When.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 6))
     foreach ($k in $script:MusicWhen.Keys) { [void]$m.When.Items.Add($script:MusicWhen[$k]) }
     $m.When.SelectedIndex = [Math]::Max(0, @($script:MusicWhen.Keys).IndexOf([string]$script:S.FocusMusicWhen))
     $b.Controls.Add($m.When)
@@ -118,8 +120,9 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.WrapContents = $false; $btns.Dock = 'Fill'
     $btns.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), 0, 0)
     $m.Try = [System.Windows.Forms.Button]::new(); $m.Try.Text = 'Try it now'; $m.Try.AutoSize = $true; $m.Try.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 60), 0)
-    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Save'; $ok.AutoSize = $true
+    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Sa&ve'; $ok.AutoSize = $true; $ok.Tag = 'primary'
     $cancel = [System.Windows.Forms.Button]::new(); $cancel.Text = 'Cancel'; $cancel.AutoSize = $true; $cancel.DialogResult = 'Cancel'
+    $m.Vol.AccessibleName = 'Music volume'
     $btns.Controls.AddRange(@($m.Try, $ok, $cancel))
     $t.Controls.Add($btns)
     $f.Controls.Add($t); $f.AcceptButton = $ok; $f.CancelButton = $cancel
@@ -144,6 +147,8 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     }
     $script:SyncMusic = $sync
     & $sync
+    Set-SettingsLook $f
+    $f.add_Shown({ param($s, $e) $s.Activate() })
     foreach ($c in @($m.On, $m.KLocal, $m.KLink, $m.KLast)) { $c.add_CheckedChanged({ & $script:SyncMusic }) }
     $m.Link.add_TextChanged({ & $script:SyncMusic })
     $m.Vol.add_ValueChanged({
@@ -195,58 +200,171 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $saved
 }
 
+# ---- the look: Tinop's dark colours, or Windows' own when high contrast is on
+function Test-HighContrast { if ($script:Headless) { return [bool]$script:FakeHighContrast }; [System.Windows.Forms.SystemInformation]::HighContrast }
+$script:C_Error = Rgb 255 128 112     # error text on the dark panel (6:1)
+function Get-HintColor { if (Test-HighContrast) { [System.Drawing.SystemColors]::ControlText } else { $C_Muted } }
+function Get-ErrorColor { if (Test-HighContrast) { [System.Drawing.SystemColors]::ControlText } else { $script:C_Error } }
+# Dresses a Settings window and everything in it. Hint text (made in GrayText) turns to the hint colour; with high
+# contrast on, everything else is left as Windows draws it. Tab buttons (Tag 'tab') style themselves.
+# Greyed-out text: WinForms draws it etched (with a white shadow) or nearly black on a dark page. On Tinop's dark
+# look, a check box, radio button or label that is switched off has its words drawn again in a dimmed grey (4:1).
+$script:DimPaint = {
+    param($s, $e)
+    if ($s.Enabled) { return }
+    $p = $s; while ($p -and $p.BackColor.A -lt 255) { $p = $p.Parent }
+    $back = $(if ($p) { $p.BackColor } else { $C_Panel })
+    $x = 0; $flags = [System.Windows.Forms.TextFormatFlags]'NoPrefix, Left, VerticalCenter, SingleLine'
+    if ($s -is [System.Windows.Forms.CheckBox]) { $x = [System.Windows.Forms.CheckBoxRenderer]::GetGlyphSize($e.Graphics, 'UncheckedNormal').Width + 3 }
+    elseif ($s -is [System.Windows.Forms.RadioButton]) { $x = [System.Windows.Forms.RadioButtonRenderer]::GetGlyphSize($e.Graphics, 'UncheckedNormal').Width + 3 }
+    else { $flags = [System.Windows.Forms.TextFormatFlags]'NoPrefix, Left, Top, WordBreak' }
+    $r = [System.Drawing.Rectangle]::new($x, 0, $s.Width - $x, $s.Height)
+    $br = [System.Drawing.SolidBrush]::new($back); $e.Graphics.FillRectangle($br, $r); $br.Dispose()
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $s.Text, $s.Font, $r, (Mix-Color $C_Muted $back 0.25), $flags)
+}
+function Set-SettingsLook($root) {
+    $hc = Test-HighContrast
+    if (-not $hc) { $root.BackColor = $C_Bg; $root.ForeColor = $C_Text }
+    $all = [System.Collections.Generic.List[object]]::new(); $todo = [System.Collections.Stack]::new(); $todo.Push($root)
+    while ($todo.Count) { $x = $todo.Pop(); $all.Add($x); if ($x -isnot [System.Windows.Forms.NumericUpDown]) { foreach ($ch in $x.Controls) { $todo.Push($ch) } } }
+    foreach ($x in $all) {
+        if (-not $hc -and $x.Tag -ne 'tab' -and ($x -is [System.Windows.Forms.Label] -or $x -is [System.Windows.Forms.CheckBox] -or $x -is [System.Windows.Forms.RadioButton])) { $x.add_Paint($script:DimPaint) }
+        if ($x -is [System.Windows.Forms.Label]) { if ($x.ForeColor -eq [System.Drawing.SystemColors]::GrayText) { $x.ForeColor = Get-HintColor }; continue }
+        if ($x -is [System.Windows.Forms.TrackBar]) {   # (can't be see-through: take the colour behind it)
+            $p = $x.Parent; while ($p -and $p.BackColor.A -lt 255) { $p = $p.Parent }
+            if ($p) { $x.BackColor = $p.BackColor }; continue
+        }
+        if ($hc -or $x.Tag -eq 'tab') { continue }
+        if ($x -is [System.Windows.Forms.TextBox] -or $x -is [System.Windows.Forms.NumericUpDown]) { $x.BackColor = $C_Bg; $x.ForeColor = $C_Text; $x.BorderStyle = 'FixedSingle' }
+        elseif ($x -is [System.Windows.Forms.ComboBox]) { $x.FlatStyle = 'Flat'; $x.BackColor = $C_Bg; $x.ForeColor = $C_Text }
+        elseif ($x -is [System.Windows.Forms.Button]) {
+            $back = $(if ($x.Tag -eq 'primary') { $script:Accents[0] } else { $C_Track })
+            $x.FlatStyle = 'Flat'; $x.BackColor = $back; $x.ForeColor = $(if ($x.Tag -eq 'primary') { $C_Bg } else { $C_Text })   # dark on green: 8.3:1
+            $x.FlatAppearance.BorderColor = Mix-Color $back ([System.Drawing.Color]::White) 0.18
+            $x.FlatAppearance.MouseOverBackColor = Mix-Color $back ([System.Drawing.Color]::White) 0.12
+            $x.FlatAppearance.MouseDownBackColor = Mix-Color $back ([System.Drawing.Color]::Black) 0.18
+        }
+        # (check boxes and radio buttons keep Windows' own box: white with a blue tick reads clearly on the dark page)
+    }
+    if (-not $hc -and -not $script:Headless) { try { [SubNative]::DarkTitle($root.Handle) } catch {} }
+}
+
+# Reasons Save can't go ahead yet (or '' when it can).
+function Get-HoursProblem([bool]$on, [string]$a, [string]$b) {
+    if (-not $on) { return '' }
+    $x = [TimeSpan]::Zero; $y = [TimeSpan]::Zero
+    if (-not [TimeSpan]::TryParse($a, [ref]$x) -or -not [TimeSpan]::TryParse($b, [ref]$y)) { return 'Please pick the times to start and stop reminding you.' }
+    if ($x -eq $y) { return 'The start and end times are the same. Pick two different times (an end before the start, like 22:00 to 02:00, runs overnight).' }
+    ''
+}
+function Get-CalendarProblem([bool]$on, [string]$url) {
+    if (-not $on -or (ConvertTo-CalendarUrl $url)) { return '' }
+    if (-not $url.Trim()) { return 'Paste your calendar''s private link, or turn off "Plan breaks around my calendar".' }
+    'That calendar link won''t work: use the private link that starts with https:// (or webcal://).'
+}
+
 function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     if ($script:SettingsOpen) { return }
+    $hc = Test-HighContrast
     $f = [System.Windows.Forms.Form]::new()
     $f.Text = "Tinop $TinopVersion - Settings"
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
-    $f.StartPosition = 'CenterScreen'; $f.TopMost = $true
+    $f.StartPosition = 'CenterScreen'; $f.KeyPreview = $true
     if ($script:IconGreen) { $f.Icon = $script:IconGreen }
     $f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'
     $f.Font = Fnt 10
     $f.Padding = [System.Windows.Forms.Padding]::new((Px 16))
+    $pageBack = $(if ($hc) { [System.Drawing.SystemColors]::Window } else { $C_Panel })
 
-    # Layout: (a welcome line on first run), then three tabs - Schedule, Breaks, Sounds & music -
-    # then "start with Windows" and the Save / Cancel buttons. $add puts a row into the current tab ($t).
+    # Layout: (a welcome line on first run), a row of tabs - Schedule, Breaks, Habits, Sounds & music - over the
+    # page they show, then "start with Windows" and the Save / Cancel buttons. $add puts a row into the current page ($t).
     $outer = [System.Windows.Forms.TableLayoutPanel]::new()
     $outer.AutoSize = $true; $outer.AutoSizeMode = 'GrowAndShrink'; $outer.ColumnCount = 1; $outer.Dock = 'Fill'
-    $tabs = [System.Windows.Forms.TabControl]::new()
-    $tabs.Font = $f.Font      # set now, so the tabs are measured in the font they'll be shown in
-    $tabs.Padding = [System.Drawing.Point]::new((Px 14), (Px 5))     # roomier tab headers
-    $tabs.Margin = [System.Windows.Forms.Padding]::new(0)
-    $tables = [System.Collections.ArrayList]::new()
+    $strip = [System.Windows.Forms.FlowLayoutPanel]::new(); $strip.AutoSize = $true; $strip.WrapContents = $false; $strip.Margin = [System.Windows.Forms.Padding]::new(0)
+    $strip.AccessibleRole = 'PageTabList'; $strip.AccessibleName = 'Settings pages'
+    $pagesHost = [System.Windows.Forms.Panel]::new(); $pagesHost.Margin = [System.Windows.Forms.Padding]::new(0); $pagesHost.BackColor = $pageBack
+    $strip.Font = $f.Font; $pagesHost.Font = $f.Font     # set now, so the pages are measured in the font they'll be shown in
+    $tables = [System.Collections.ArrayList]::new(); $pages = [System.Collections.ArrayList]::new(); $radios = [System.Collections.ArrayList]::new()
+    # a tab is a button you can click, reach with its underlined letter (Alt+S...), or move along with the arrow keys
     $newTab = {
         param([string]$title)
-        $pg = [System.Windows.Forms.TabPage]::new($title)
-        $pg.UseVisualStyleBackColor = $false; $pg.BackColor = [System.Drawing.SystemColors]::Window   # plain, so the volume slider blends in
+        $rb = [System.Windows.Forms.RadioButton]::new(); $rb.Appearance = 'Button'; $rb.AutoSize = $true; $rb.Text = $title; $rb.Tag = 'tab'
+        $rb.TextAlign = 'MiddleCenter'; $rb.Padding = [System.Windows.Forms.Padding]::new((Px 10), (Px 3), (Px 10), (Px 3)); $rb.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 2), 0)
+        $rb.AccessibleRole = 'PageTab'; $rb.Name = [string]$radios.Count
+        if (-not $hc) {
+            $rb.FlatStyle = 'Flat'; $rb.FlatAppearance.BorderSize = 0; $rb.BackColor = $C_Bg; $rb.ForeColor = $C_Muted
+            $rb.FlatAppearance.CheckedBackColor = $C_Panel; $rb.FlatAppearance.MouseOverBackColor = Mix-Color $C_Bg $C_Panel 0.5
+        }
+        $rb.add_CheckedChanged({ param($s, $e) if ($s.Checked) { & $script:ShowSettingsTab ([int]$s.Name) } })
+        $pg = [System.Windows.Forms.Panel]::new(); $pg.BackColor = $pageBack; $pg.Visible = $false; $pg.Location = [System.Drawing.Point]::new(0, 0)
+        $pg.AutoScrollMargin = [System.Drawing.Size]::new(0, (Px 12))
         $tb = [System.Windows.Forms.TableLayoutPanel]::new()
-        # not docked, so it can be measured at its natural size (see "every tab the same size" below)
+        # not docked, so it can be measured at its natural size (see "every page the same size" below)
         $tb.AutoSize = $true; $tb.AutoSizeMode = 'GrowAndShrink'; $tb.ColumnCount = 2
         $tb.Location = [System.Drawing.Point]::new((Px 14), (Px 12))
         $tb.BackColor = [System.Drawing.Color]::Transparent
-        $pg.Controls.Add($tb); [void]$tabs.TabPages.Add($pg); [void]$tables.Add($tb)
+        $pg.Controls.Add($tb); $pagesHost.Controls.Add($pg); $strip.Controls.Add($rb)
+        [void]$tables.Add($tb); [void]$pages.Add($pg); [void]$radios.Add($rb)
         $script:SetRow = 0
         $tb
     }
+    $script:SetTabs = @{ Radios = $radios; Pages = $pages }
+    $script:ShowSettingsTab = {
+        param([int]$i)
+        $st = $script:SetTabs
+        for ($j = 0; $j -lt $st.Pages.Count; $j++) {
+            $on = $j -eq $i
+            $st.Pages[$j].Visible = $on
+            if ($st.Radios[$j].Checked -ne $on) { $st.Radios[$j].Checked = $on }
+            if (-not (Test-HighContrast)) { $st.Radios[$j].ForeColor = $(if ($on) { $C_Text } else { $C_Muted }) }
+        }
+        $script:SettingsTab = $i
+    }
+    # (Ctrl+Tab and Ctrl+Shift+Tab move between the pages too, as in any tabbed window)
+    $f.add_KeyDown({
+        param($s, $e)
+        if ($e.Control -and $e.KeyCode -eq [System.Windows.Forms.Keys]::Tab) {
+            $n = $script:SetTabs.Pages.Count
+            & $script:ShowSettingsTab (($script:SettingsTab + $(if ($e.Shift) { $n - 1 } else { 1 })) % $n)
+            [void]$script:SetTabs.Radios[$script:SettingsTab].Focus(); $e.Handled = $true
+        }
+    })
     $add = {
-        param($left, $right)
+        param($left, $right, [int]$indent = 0)
         if ($left -is [string]) {
             $lbl = [System.Windows.Forms.Label]::new(); $lbl.Text = $left; $lbl.AutoSize = $true
-            $lbl.Anchor = 'Left'; $lbl.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), (Px 12), (Px 6))
+            $lbl.Anchor = 'Left'; $lbl.Margin = [System.Windows.Forms.Padding]::new((Px $indent), (Px 6), (Px 12), (Px 6))
             $t.Controls.Add($lbl, 0, $script:SetRow)
             $t.Controls.Add($right, 1, $script:SetRow)
+            # the field is named after its label, for screen readers
+            $fields = $(if ($right -is [System.Windows.Forms.FlowLayoutPanel]) { @($right.Controls) } else { @($right) })
+            foreach ($x in $fields) { if ($x -isnot [System.Windows.Forms.Label] -and -not $x.AccessibleName) { $x.AccessibleName = $left } }
         } else {
             $t.Controls.Add($left, 0, $script:SetRow)
             $t.SetColumnSpan($left, 2)
         }
         $script:SetRow++
     }
+    $heading = {
+        param([string]$text, [int]$top = 16)
+        $l = [System.Windows.Forms.Label]::new(); $l.Text = $text; $l.AutoSize = $true; $l.Font = Fnt 10.5 'Bold'; $l.UseMnemonic = $false
+        $l.Margin = [System.Windows.Forms.Padding]::new(0, (Px $top), 0, (Px 2))
+        $l
+    }
     $num = {
         param([int]$min, [int]$max, $val)
         $n = [System.Windows.Forms.NumericUpDown]::new()
         $n.Minimum = $min; $n.Maximum = $max; $n.Value = [Math]::Min($max, [Math]::Max($min, [int]$val))
-        $n.Width = Px 80; $n.Anchor = 'Left'
+        $n.Width = Px 70; $n.Anchor = 'Left'
         $n
+    }
+    # a number with its unit after it ("30 min")
+    $unit = {
+        param($ctl, [string]$u)
+        $p = [System.Windows.Forms.FlowLayoutPanel]::new(); $p.AutoSize = $true; $p.WrapContents = $false; $p.Anchor = 'Left'; $p.Margin = [System.Windows.Forms.Padding]::new(0)
+        $ctl.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), 0, (Px 3))
+        $l = [System.Windows.Forms.Label]::new(); $l.Text = $u; $l.AutoSize = $true; $l.Margin = [System.Windows.Forms.Padding]::new((Px 6), (Px 6), 0, 0)
+        $p.Controls.AddRange(@($ctl, $l)); $p
     }
     $chk = {
         param([string]$text, [bool]$val)
@@ -254,22 +372,43 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $c.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), 0, (Px 2))
         $c
     }
+    $small = {
+        param([string]$text, [int]$left = 4, [int]$right = 4)
+        $l = [System.Windows.Forms.Label]::new(); $l.Text = $text; $l.AutoSize = $true; $l.Margin = [System.Windows.Forms.Padding]::new((Px $left), (Px 6), (Px $right), 0); $l
+    }
+    $rowOf = {
+        param([int]$top = 8, [int]$left = 0)
+        $p = [System.Windows.Forms.FlowLayoutPanel]::new(); $p.AutoSize = $true; $p.WrapContents = $false; $p.Margin = [System.Windows.Forms.Padding]::new((Px $left), (Px $top), 0, 0); $p
+    }
+    $lead = { param($c) $c.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0); $c }   # a check box that starts a sentence
+    # times of day, every quarter of an hour (and the one you had, if it's in between)
+    $timeBox = {
+        param([string]$val, [string]$name)
+        $cb = [System.Windows.Forms.ComboBox]::new(); $cb.DropDownStyle = 'DropDownList'; $cb.Width = Px 84; $cb.MaxDropDownItems = 12; $cb.AccessibleName = $name
+        $times = [System.Collections.Generic.List[string]]::new()
+        for ($m = 0; $m -lt 1440; $m += 15) { $times.Add(('{0:00}:{1:00}' -f [int][Math]::Floor($m / 60), ($m % 60))) }
+        $x = [TimeSpan]::Zero; $v = '07:00'
+        if ([TimeSpan]::TryParse($val, [ref]$x) -and $x.TotalMinutes -lt 1440) { $v = '{0:00}:{1:00}' -f $x.Hours, $x.Minutes; if (-not $times.Contains($v)) { $times.Add($v); $times.Sort() } }
+        $cb.Items.AddRange([object[]]$times.ToArray()); $cb.SelectedItem = $v
+        $cb
+    }
 
     if ($FirstRun) {
         $hello = [System.Windows.Forms.Label]::new()
         $hello.Text = "Welcome! I'll remind you to stand up and move. Pick a schedule that works for you - you can change it any time by right-clicking the T icon near the clock."
-        $hello.AutoSize = $true; $hello.MaximumSize = [System.Drawing.Size]::new((Px 460), 0)
+        $hello.AutoSize = $true; $hello.MaximumSize = [System.Drawing.Size]::new((Px 460), 0); $hello.UseMnemonic = $false
         $hello.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 12))
         [void]$outer.Controls.Add($hello)
     }
     $c = @{}
-    $t = & $newTab 'Schedule'
+    # ---- Schedule
+    $t = & $newTab '&Schedule'
     # routine: a ready-made rhythm that fills in the schedule below, or Custom
     $c.Routine = [System.Windows.Forms.ComboBox]::new(); $c.Routine.DropDownStyle = 'DropDownList'; $c.Routine.Width = Px 190
     $c.Routine.MaxDropDownItems = 20
     & $add 'Routine' $c.Routine
     $c.About = [System.Windows.Forms.Label]::new(); $c.About.AutoSize = $true; $c.About.MaximumSize = [System.Drawing.Size]::new((Px 560), 0)
-    $c.About.ForeColor = [System.Drawing.SystemColors]::GrayText
+    $c.About.ForeColor = [System.Drawing.SystemColors]::GrayText; $c.About.UseMnemonic = $false
     $c.About.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 4))
     & $add $c.About $null
     $rb = [System.Windows.Forms.FlowLayoutPanel]::new(); $rb.AutoSize = $true; $rb.WrapContents = $false
@@ -280,19 +419,14 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.DelRoutine.Margin = [System.Windows.Forms.Padding]::new((Px 6), 0, 0, 0)
     $rb.Controls.AddRange(@($c.SaveAs, $c.DelRoutine))
     & $add $rb $null
-    $c.Interval = & $num 10 180 $script:S.IntervalMinutes;  & $add 'Remind me to stand every (minutes)' $c.Interval
-    $c.Break    = & $num 1 15 $script:S.BreakMinutes;       & $add 'Break length (minutes)' $c.Break
+    $c.Interval = & $num 10 180 $script:S.IntervalMinutes;  & $add 'Remind me to stand every' (& $unit $c.Interval 'min')
+    $c.Break    = & $num 1 15 $script:S.BreakMinutes;       & $add 'Break length' (& $unit $c.Break 'min')
     # every few stand-ups, a longer break
-    $lb = [System.Windows.Forms.FlowLayoutPanel]::new(); $lb.AutoSize = $true; $lb.WrapContents = $false
-    $lb.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, (Px 2))
-    $c.LongOn = & $chk 'Every' ([bool]$script:S.LongBreakOn); $c.LongOn.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 4), 0)
-    $c.LongEvery = & $num 2 12 $script:S.LongBreakEvery; $c.LongEvery.Width = Px 52
-    $lbl1 = [System.Windows.Forms.Label]::new(); $lbl1.Text = 'stand-ups, take a longer break of'; $lbl1.AutoSize = $true
-    $lbl1.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), (Px 4), 0)
-    $c.LongMin = & $num 3 60 $script:S.LongBreakMinutes; $c.LongMin.Width = Px 52
-    $lbl2 = [System.Windows.Forms.Label]::new(); $lbl2.Text = 'minutes'; $lbl2.AutoSize = $true
-    $lbl2.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
-    $lb.Controls.AddRange(@($c.LongOn, $c.LongEvery, $lbl1, $c.LongMin, $lbl2))
+    $lb = & $rowOf 4
+    $c.LongOn = & $lead (& $chk 'Every' ([bool]$script:S.LongBreakOn))
+    $c.LongEvery = & $num 2 12 $script:S.LongBreakEvery; $c.LongEvery.Width = Px 52; $c.LongEvery.AccessibleName = 'Stand-ups before a longer break'
+    $c.LongMin = & $num 3 60 $script:S.LongBreakMinutes; $c.LongMin.Width = Px 52; $c.LongMin.AccessibleName = 'Longer break length, in minutes'
+    $lb.Controls.AddRange(@($c.LongOn, $c.LongEvery, (& $small 'stand-ups, take a longer break of'), $c.LongMin, (& $small 'min' 4 0)))
     & $add $lb $null
     # keep the routine picker and the schedule numbers in step with each other
     # fills the picker (Tinop's routines, then yours, then Custom) and selects whatever the numbers match
@@ -353,33 +487,30 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $onNumbers = { if (-not $script:RoutineSync) { & $script:ShowRoutine $script:SetCtl } }
     foreach ($n in @($c.Interval, $c.Break, $c.LongEvery, $c.LongMin)) { $n.add_ValueChanged($onNumbers) }
     $c.LongOn.add_CheckedChanged($onNumbers)
-    $c.Warn     = & $num 0 300 $script:S.WarnSeconds;       & $add 'Heads-up before a break (seconds, 0 = off)' $c.Warn
+    $c.Warn     = & $num 0 300 $script:S.WarnSeconds;       & $add 'Heads-up before a break' (& $unit $c.Warn 'sec (0 for none)')
     # active hours
-    $hrs = [System.Windows.Forms.FlowLayoutPanel]::new(); $hrs.AutoSize = $true; $hrs.WrapContents = $false
-    $hrs.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
-    $c.Hours = & $chk 'Only remind me between' ([bool]$script:S.ActiveHoursOn)
-    $c.Start = [System.Windows.Forms.TextBox]::new(); $c.Start.Text = [string]$script:S.ActiveStart; $c.Start.Width = Px 60
-    $and = [System.Windows.Forms.Label]::new(); $and.Text = 'and'; $and.AutoSize = $true; $and.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), (Px 4), 0)
-    $c.End = [System.Windows.Forms.TextBox]::new(); $c.End.Text = [string]$script:S.ActiveEnd; $c.End.Width = Px 60
-    $c.Hours.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0)
-    $hrs.Controls.AddRange(@($c.Hours, $c.Start, $and, $c.End))
+    $hrs = & $rowOf 8
+    $c.Hours = & $lead (& $chk 'Only remind me between' ([bool]$script:S.ActiveHoursOn))
+    $c.Start = & $timeBox ([string]$script:S.ActiveStart) 'Reminders start at'
+    $c.End = & $timeBox ([string]$script:S.ActiveEnd) 'Reminders stop at'
+    $hrs.Controls.AddRange(@($c.Hours, $c.Start, (& $small 'and'), $c.End))
     & $add $hrs $null
 
-    # ---- Breaks: snoozing, being away, calls, tips
-    $t = & $newTab 'Breaks'
-    $c.Snooze   = & $num 1 30 $script:S.SnoozeMinutes;      & $add 'Snooze length (minutes)' $c.Snooze
+    # ---- Breaks: snoozing, being away, calls, the calendar
+    $t = & $newTab '&Breaks'
+    $c.Snooze   = & $num 1 30 $script:S.SnoozeMinutes;      & $add 'Snooze length' (& $unit $c.Snooze 'min')
     $c.MaxSn    = & $num 0 5 $script:S.MaxSnoozes;          & $add 'Snoozes allowed before each break' $c.MaxSn
-    $c.Idle     = & $num 1 30 $script:S.IdleResetMinutes;   & $add 'Away from the PC this long counts as a break (minutes)' $c.Idle
+    $c.Idle     = & $num 1 30 $script:S.IdleResetMinutes;   & $add 'Away from the PC this long counts as a break' (& $unit $c.Idle 'min')
     $c.Away  = & $chk 'Pause the break timer while I work in another app' ([bool]$script:S.AwayOnlyCountdown); & $add $c.Away $null
     $c.Busy  = & $chk 'Wait while I am on a call or using a full-screen app (presentations, games, videos)' ([bool]$script:S.HoldWhenBusy); & $add $c.Busy $null
     $c.AllScr = & $chk 'Show the full break screen on every monitor (off: the other monitors are just dimmed)' ([bool]$script:S.BreakAllScreens); & $add $c.AllScr $null
     $c.Natural = & $chk 'Start breaks at a natural pause - when I stop typing or switch apps - up to 3 minutes early' ([bool]$script:S.NaturalPause); & $add $c.Natural $null
     $c.Tips = & $chk 'Show a health tip halfway between breaks' ([bool]$script:S.TipsOn); & $add $c.Tips $null
     # calendar: take breaks before meetings, never during them
-    $c.CalOn = & $chk 'Plan breaks around my calendar: take them before meetings, never during' ([bool]$script:S.CalendarOn)
-    $c.CalOn.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, (Px 2)); & $add $c.CalOn $null
-    $calRow = [System.Windows.Forms.FlowLayoutPanel]::new(); $calRow.AutoSize = $true; $calRow.WrapContents = $false; $calRow.Margin = [System.Windows.Forms.Padding]::new((Px 20), 0, 0, 0)
-    $c.CalUrl = [System.Windows.Forms.TextBox]::new(); $c.CalUrl.Width = Px 400; $c.CalUrl.Text = [string]$script:S.CalendarUrl
+    & $add (& $heading 'Calendar') $null
+    $c.CalOn = & $chk 'Plan breaks around my calendar: take them before meetings, never during' ([bool]$script:S.CalendarOn); & $add $c.CalOn $null
+    $calRow = & $rowOf 0 20
+    $c.CalUrl = [System.Windows.Forms.TextBox]::new(); $c.CalUrl.Width = Px 400; $c.CalUrl.Text = [string]$script:S.CalendarUrl; $c.CalUrl.AccessibleName = 'Calendar link'
     $c.CalUrl.Margin = [System.Windows.Forms.Padding]::new(0, (Px 2), (Px 6), 0)
     $c.CalCheck = [System.Windows.Forms.Button]::new(); $c.CalCheck.Text = 'Check link'; $c.CalCheck.AutoSize = $true; $c.CalCheck.Margin = [System.Windows.Forms.Padding]::new(0)
     $calRow.Controls.AddRange(@($c.CalUrl, $c.CalCheck)); & $add $calRow $null
@@ -388,27 +519,59 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.CalHint.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2))
     $c.CalHint.Text = $(if ($script:CalStatus) { $script:CalStatus } else { 'Paste your calendar''s private link. Google Calendar: Settings > your calendar > Integrate calendar > Secret address in iCal format. Outlook: Settings > Calendar > Shared calendars > Publish a calendar > ICS. The link only reads, and stays on this PC.' })
     & $add $c.CalHint $null
-    $c.CalLead = & $num 5 30 $script:S.CalendarLead; & $add 'Take the break this many minutes before a meeting' $c.CalLead
-    $c.CalCheck.add_Click({
-        param($s, $e)
-        $cc = $script:SetCtl; $cc.CalHint.Text = 'Checking...'; $cc.CalHint.Refresh()
-        $r = Test-CalendarLink $cc.CalUrl.Text
-        $cc.CalHint.Text = $r.Text
-        $cc.CalHint.ForeColor = $(if ($r.Ok) { [System.Drawing.SystemColors]::GrayText } else { [System.Drawing.Color]::FromArgb(194, 54, 31) })
+    $c.CalLead = & $num 5 30 $script:S.CalendarLead; & $add 'Take the break this long before a meeting' (& $unit $c.CalLead 'min') 20
+    # checking a link happens in the background, so the window doesn't freeze while it loads
+    $script:ShowCalResult = {
+        param($r)
+        $cc = $script:SetCtl
+        $cc.CalHint.Text = $r.Text; $cc.CalCheck.Enabled = $true
+        $cc.CalHint.ForeColor = $(if ($r.Ok) { Get-HintColor } else { Get-ErrorColor })
         if ($r.Ok) { $cc.CalOn.Checked = $true }
+        Send-ScreenReaderNote $cc.CalHint $r.Text
+    }
+    $c.CalCheck.add_Click({
+        $cc = $script:SetCtl
+        $u = ConvertTo-CalendarUrl $cc.CalUrl.Text
+        if (-not $u) { & $script:ShowCalResult @{ Ok = $false; Text = 'Use the private link that starts with https:// (or webcal://).' }; return }
+        $cc.CalHint.Text = 'Checking the link...'; $cc.CalHint.ForeColor = Get-HintColor; $cc.CalCheck.Enabled = $false
+        try { $script:CalCheckTask = Start-CalendarDownload $u }
+        catch { & $script:ShowCalResult @{ Ok = $false; Text = "Couldn't read the calendar: " + $_.Exception.GetBaseException().Message }; return }
+        if (-not $script:CalCheckTimer) {
+            $script:CalCheckTimer = [System.Windows.Forms.Timer]::new(); $script:CalCheckTimer.Interval = 200
+            $script:CalCheckTimer.add_Tick({
+                $tk = $script:CalCheckTask
+                if ($tk -and -not $tk.IsCompleted) { return }
+                $script:CalCheckTimer.Stop(); $script:CalCheckTask = $null
+                $cc = $script:SetCtl
+                if (-not $tk -or -not $cc -or $cc.CalHint.IsDisposed) { return }   # (Settings was closed meanwhile)
+                try { & $script:ShowCalResult (Read-CalendarResult $tk) } catch { Write-Log "calendar check: $_" }
+            })
+        }
+        $script:CalCheckTimer.Start()
     })
 
     # ---- Habits: a daily goal and the little extras
-    $t = & $newTab 'Habits'
-    $c.Goal = & $num 1 30 $script:S.DailyGoal; & $add 'Daily goal (breaks a day, shown in Your week)' $c.Goal
+    $t = & $newTab '&Habits'
+    & $add (& $heading 'Every day' 0) $null
+    $c.Goal = & $num 1 30 $script:S.DailyGoal; & $add 'Daily goal, shown in Your week' (& $unit $c.Goal 'breaks a day')
     $c.Water = & $chk 'Count glasses of water (a button on the break screen and in the tray menu)' ([bool]$script:S.WaterOn); & $add $c.Water $null
-    $eod = [System.Windows.Forms.FlowLayoutPanel]::new(); $eod.AutoSize = $true; $eod.WrapContents = $false; $eod.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
-    $c.Eod = & $chk 'Nudge me to wrap up, with a summary of my day, after' ([bool]$script:S.EndOfDayOn); $c.Eod.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0)
-    $c.EodH = & $num 2 14 $script:S.EndOfDayHours
-    $eodL = [System.Windows.Forms.Label]::new(); $eodL.Text = 'hours at my desk'; $eodL.AutoSize = $true; $eodL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
-    $eod.Controls.AddRange(@($c.Eod, $c.EodH, $eodL)); & $add $eod $null
+    $eod = & $rowOf 8
+    $c.Eod = & $lead (& $chk 'Nudge me to wrap up, with a summary of my day, after' ([bool]$script:S.EndOfDayOn))
+    $c.EodH = & $num 2 14 $script:S.EndOfDayHours; $c.EodH.AccessibleName = 'Hours at my desk before the nudge'
+    $eod.Controls.AddRange(@($c.Eod, $c.EodH, (& $small 'hours at my desk' 4 0))); & $add $eod $null
+    & $add (& $heading 'More reminders') $null
+    $eye = & $rowOf 4
+    $c.Eye = & $lead (& $chk 'Remind me to rest my eyes every' ([bool]$script:S.EyeBreaksOn))
+    $c.EyeMin = & $num 10 60 $script:S.EyeMinutes; $c.EyeMin.AccessibleName = 'Minutes between eye rests'
+    $eye.Controls.AddRange(@($c.Eye, $c.EyeMin, (& $small 'min, then look far away for 20 seconds' 4 0))); & $add $eye $null
+    $desk = & $rowOf 8
+    $c.Desk = & $lead (& $chk 'Standing desk: remind me to switch - sit' ([bool]$script:S.StandingDeskOn))
+    $c.DeskSit = & $num 15 120 $script:S.DeskSitMinutes; $c.DeskSit.AccessibleName = 'Minutes sitting'
+    $c.DeskStand = & $num 5 60 $script:S.DeskStandMinutes; $c.DeskStand.AccessibleName = 'Minutes standing'
+    $desk.Controls.AddRange(@($c.Desk, $c.DeskSit, (& $small 'min, then stand' 4 6), $c.DeskStand, (& $small 'min' 4 0))); & $add $desk $null
+    & $add (& $heading 'Keys, motion and quiet') $null
     # keyboard shortcuts: click a box and press the keys
-    $c.HotKeys = & $chk 'Keyboard shortcuts that work in any app' ([bool]$script:S.HotKeysOn); $c.HotKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0); & $add $c.HotKeys $null
+    $c.HotKeys = & $chk 'Keyboard shortcuts that work in any app' ([bool]$script:S.HotKeysOn); $c.HotKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, 0); & $add $c.HotKeys $null
     $hkBox = {
         param([string]$val, [string]$what)
         $b = [System.Windows.Forms.TextBox]::new(); $b.Width = Px 140; $b.Text = $val; $b.ReadOnly = $true
@@ -428,12 +591,10 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         })
         $b
     }
-    $hkRow = [System.Windows.Forms.FlowLayoutPanel]::new(); $hkRow.AutoSize = $true; $hkRow.WrapContents = $false; $hkRow.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, 0)
-    $hkL1 = [System.Windows.Forms.Label]::new(); $hkL1.Text = 'A break now'; $hkL1.AutoSize = $true; $hkL1.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), (Px 6), 0)
+    $hkRow = & $rowOf 2 20
     $c.HkBreak = & $hkBox ([string]$script:S.HotKeyBreak) 'a break now'
-    $hkL2 = [System.Windows.Forms.Label]::new(); $hkL2.Text = 'Snooze'; $hkL2.AutoSize = $true; $hkL2.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), (Px 6), 0)
     $c.HkSnooze = & $hkBox ([string]$script:S.HotKeySnooze) 'snooze'
-    $hkRow.Controls.AddRange(@($hkL1, $c.HkBreak, $hkL2, $c.HkSnooze)); & $add $hkRow $null
+    $hkRow.Controls.AddRange(@((& $small 'A break now' 0 6), $c.HkBreak, (& $small 'Snooze' 0 6), $c.HkSnooze)); & $add $hkRow $null
     $c.HkNote = [System.Windows.Forms.Label]::new(); $c.HkNote.AutoSize = $true; $c.HkNote.UseMnemonic = $false
     $c.HkNote.MaximumSize = [System.Drawing.Size]::new((Px 560), 0); $c.HkNote.ForeColor = [System.Drawing.SystemColors]::GrayText
     $c.HkNote.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2)); & $add $c.HkNote $null
@@ -454,23 +615,11 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $mText = 'Less motion: no drifting lights, particles, hopping or confetti'
     if ([string]$script:S.ReducedMotion -notin 'on', 'off') { $mText += $(if (Test-WindowsAnimOff) { ' (on, like Windows'' animation setting)' } else { ' (follows Windows'' animation setting)' }) }
     $c.Motion = & $chk $mText (Test-ReducedMotion); & $add $c.Motion $null
-    $eye = [System.Windows.Forms.FlowLayoutPanel]::new(); $eye.AutoSize = $true; $eye.WrapContents = $false; $eye.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
-    $c.Eye = & $chk 'Remind me to rest my eyes every' ([bool]$script:S.EyeBreaksOn); $c.Eye.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0)
-    $c.EyeMin = & $num 10 60 $script:S.EyeMinutes
-    $eyeL = [System.Windows.Forms.Label]::new(); $eyeL.Text = 'minutes (20 seconds looking far away)'; $eyeL.AutoSize = $true; $eyeL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
-    $eye.Controls.AddRange(@($c.Eye, $c.EyeMin, $eyeL)); & $add $eye $null
-    $desk = [System.Windows.Forms.FlowLayoutPanel]::new(); $desk.AutoSize = $true; $desk.WrapContents = $false; $desk.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
-    $c.Desk = & $chk 'Standing desk: remind me to switch - sit' ([bool]$script:S.StandingDeskOn); $c.Desk.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0)
-    $c.DeskSit = & $num 15 120 $script:S.DeskSitMinutes
-    $deskL = [System.Windows.Forms.Label]::new(); $deskL.Text = 'min, then stand'; $deskL.AutoSize = $true; $deskL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), (Px 6), 0)
-    $c.DeskStand = & $num 5 60 $script:S.DeskStandMinutes
-    $deskL2 = [System.Windows.Forms.Label]::new(); $deskL2.Text = 'min'; $deskL2.AutoSize = $true; $deskL2.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
-    $desk.Controls.AddRange(@($c.Desk, $c.DeskSit, $deskL, $c.DeskStand, $deskL2)); & $add $desk $null
     $c.Dnd = & $chk 'Respect Windows'' Do not disturb: no tips, small notes or sounds while it''s on (breaks still come, quietly)' ([bool]$script:S.RespectDnd); & $add $c.Dnd $null
     # (habits-extra)
 
     # ---- Sounds & music
-    $t = & $newTab 'Sounds & music'
+    $t = & $newTab 'S&ounds && music'
     $c.Sound = & $chk 'Play sounds' ([bool]$script:S.Sound); & $add $c.Sound $null
     $c.Sound.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 2))
     # countdown sound: pick one and hear it
@@ -479,9 +628,9 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.Style = [System.Windows.Forms.ComboBox]::new(); $c.Style.DropDownStyle = 'DropDownList'; $c.Style.Width = Px 150
     foreach ($k in $script:TickStyles.Keys) { [void]$c.Style.Items.Add($script:TickStyles[$k]) }
     $c.Style.SelectedIndex = [Math]::Max(0, @($script:TickStyles.Keys).IndexOf([string]$script:S.TickStyle))
-    $prev = [System.Windows.Forms.Button]::new(); $prev.Text = 'Preview'; $prev.AutoSize = $true
-    $prev.Margin = [System.Windows.Forms.Padding]::new((Px 6), 0, 0, 0)
-    $prev.add_Click({
+    $c.Prev = [System.Windows.Forms.Button]::new(); $c.Prev.Text = 'Preview'; $c.Prev.AutoSize = $true
+    $c.Prev.Margin = [System.Windows.Forms.Padding]::new((Px 6), 0, 0, 0)
+    $c.Prev.add_Click({
         $style = @($script:TickStyles.Keys)[$script:SetCtl.Style.SelectedIndex]
         $script:PreviewStyle = $style; $script:PreviewLeft = 4
         if (-not $script:PreviewTimer) {
@@ -496,24 +645,27 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:PreviewTimer.Stop(); $script:PreviewTimer.Start()
         $old = $script:S.Sound; $script:S.Sound = $true; Play-Tick $style; $script:S.Sound = $old; $script:PreviewLeft--
     })
-    $tickRow.Controls.Add($c.Style); $tickRow.Controls.Add($prev)
-    & $add 'Countdown sound (during breaks)' $tickRow
+    $tickRow.Controls.Add($c.Style); $tickRow.Controls.Add($c.Prev)
+    & $add 'Countdown sound (during breaks)' $tickRow 20
     $c.Whole = & $chk 'Also count down the whole heads-up with this sound (not just the last 10 seconds)' ([bool]$script:S.TickWholeHeadsUp); & $add $c.Whole $null
+    $c.Whole.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 6), 0, (Px 2))
     $c.Vol = [System.Windows.Forms.TrackBar]::new()
     $c.Vol.Minimum = 0; $c.Vol.Maximum = 100; $c.Vol.TickFrequency = 10; $c.Vol.SmallChange = 5; $c.Vol.LargeChange = 10
     $c.Vol.Value = [Math]::Max(0, [Math]::Min(100, [int]$script:S.Volume)); $c.Vol.Width = Px 170; $c.Vol.Anchor = 'Left'
-    $c.Vol.BackColor = [System.Drawing.SystemColors]::Window
-    # let go of the slider to hear the new volume
-    $c.Vol.add_MouseUp({ param($s, $e) $old = $script:S.Volume; $script:S.Volume = $s.Value; Play-Sfx 'ding'; $script:S.Volume = $old })
-    & $add 'Volume of Tinop sounds (music has its own)' $c.Vol
+    # let go of the slider, or press an arrow key, to hear the new volume
+    $script:PreviewVolume = { param([int]$v) $old = $script:S.Volume; $script:S.Volume = $v; Play-Sfx 'ding'; $script:S.Volume = $old }
+    $c.Vol.add_MouseUp({ param($s, $e) & $script:PreviewVolume $s.Value })
+    $c.Vol.add_KeyUp({ param($s, $e) if ($e.KeyValue -ge 33 -and $e.KeyValue -le 40) { & $script:PreviewVolume $s.Value } })   # Page Up/Down, End, Home, arrows
+    & $add 'Volume of Tinop sounds (music has its own)' $c.Vol 20
     $c.PauseM = & $chk 'Pause videos (YouTube and others) when a break starts - your music keeps playing' ([bool]$script:S.PauseMedia); & $add $c.PauseM $null
+    $c.PauseM.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, (Px 2))
     $c.PauseMusic = & $chk 'Pause music too' ([bool]$script:S.PauseMusicToo); & $add $c.PauseMusic $null
     $c.PauseMusic.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2))
     $c.ResumeM = & $chk 'Play them again when the break ends' ([bool]$script:S.ResumeMedia); & $add $c.ResumeM $null
     $c.ResumeM.Margin = [System.Windows.Forms.Padding]::new((Px 20), (Px 2), 0, (Px 2))
     # focus music: a summary and a button that opens its own small window
     $mus = [System.Windows.Forms.FlowLayoutPanel]::new(); $mus.AutoSize = $true; $mus.WrapContents = $false; $mus.Anchor = 'Left'
-    $mus.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, (Px 2))
+    $mus.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, (Px 2))
     $c.MusicBtn = [System.Windows.Forms.Button]::new(); $c.MusicBtn.Text = 'Focus music...'; $c.MusicBtn.AutoSize = $true
     $c.MusicBtn.Margin = [System.Windows.Forms.Padding]::new(0)
     $c.MusicSum = [System.Windows.Forms.Label]::new(); $c.MusicSum.Text = Get-MusicSummary; $c.MusicSum.AutoSize = $true; $c.MusicSum.UseMnemonic = $false
@@ -522,19 +674,23 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.MusicBtn.add_Click({ param($s, $e) if (Show-MusicSettings $s.FindForm()) { $script:SetCtl.MusicSum.Text = Get-MusicSummary } })
     & $add $mus $null
 
-    # every tab the same size: big enough for the fullest one
+    # every page the same size: big enough for the fullest one, but never taller than the screen (then it scrolls)
+
     $maxW = 0; $maxH = 0
     foreach ($tb in $tables) { $sz = $tb.GetPreferredSize([System.Drawing.Size]::new(10000, 10000)); $maxW = [Math]::Max($maxW, $sz.Width); $maxH = [Math]::Max($maxH, $sz.Height) }
-    $tabs.Size = [System.Drawing.Size]::new(600, 400); $null = $tabs.Handle
-    $chromeW = $tabs.Width - $tabs.DisplayRectangle.Width; $chromeH = $tabs.Height - $tabs.DisplayRectangle.Height
-    $tabs.Size = [System.Drawing.Size]::new($maxW + $chromeW + (Px 28), $maxH + $chromeH + (Px 26))
-    [void]$outer.Controls.Add($tabs)
-    # reopen where you left off (the welcome screen always starts on Schedule)
-    if (-not $FirstRun -and $script:SettingsTab -ge 0 -and $script:SettingsTab -lt $tabs.TabCount) { $tabs.SelectedIndex = $script:SettingsTab }
-    $tabs.add_SelectedIndexChanged({ param($s, $e) $script:SettingsTab = $s.SelectedIndex })
-    $c.Tabs = $tabs
+    $pw = $maxW + (Px 28); $ph = $maxH + (Px 26)
+    $room = (Get-NoteArea).Height - (Px 300)     # less the title bar, the tabs, the options under them and the buttons
+    $scroll = $ph -gt $room
+    if ($scroll) { $ph = [Math]::Max((Px 240), $room); $pw += [System.Windows.Forms.SystemInformation]::VerticalScrollBarWidth }
+    $pagesHost.Size = [System.Drawing.Size]::new($pw, $ph)
+    foreach ($pg in $pages) { $pg.Size = $pagesHost.Size; $pg.AutoScroll = $scroll }
+    [void]$outer.Controls.Add($strip); [void]$outer.Controls.Add($pagesHost)
+    # Settings.Tabs: which page is showing (also used to jump to a page with a problem on Save)
+    $c.Tabs = [pscustomobject]@{ Names = @($radios | ForEach-Object { $_.Text.Replace('&&', '|').Replace('&', '').Replace('|', '&') }) }
+    $c.Tabs | Add-Member ScriptProperty TabCount { $this.Names.Count }
+    $c.Tabs | Add-Member ScriptProperty SelectedIndex { $script:SettingsTab } { param($v) & $script:ShowSettingsTab ([int]$v) }
 
-    # below the tabs: start with Windows, then Save / Cancel
+    # below the pages: start with Windows, then Save / Cancel
     $startupOn = if ($FirstRun) { $true } else { Test-Path $StartupLnk }
     $c.Startup = & $chk 'Start Tinop automatically when Windows starts' $startupOn
     $c.Startup.Margin = [System.Windows.Forms.Padding]::new((Px 2), (Px 12), 0, 0)
@@ -547,25 +703,52 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     [void]$outer.Controls.Add($c.Updates)
     $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.FlowDirection = 'RightToLeft'
     $btns.Dock = 'Fill'; $btns.Margin = [System.Windows.Forms.Padding]::new(0, (Px 10), 0, 0)
-    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Save'; $ok.AutoSize = $true
+    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Sa&ve'; $ok.AutoSize = $true; $ok.Tag = 'primary'
+    $ok.Padding = [System.Windows.Forms.Padding]::new((Px 10), (Px 2), (Px 10), (Px 2))
     $cancel = [System.Windows.Forms.Button]::new(); $cancel.Text = 'Cancel'; $cancel.AutoSize = $true
+    $cancel.Padding = [System.Windows.Forms.Padding]::new((Px 6), (Px 2), (Px 6), (Px 2))
     $cancel.DialogResult = 'Cancel'
     $btns.Controls.Add($ok); $btns.Controls.Add($cancel)
     [void]$outer.Controls.Add($btns)
     $f.AcceptButton = $ok; $f.CancelButton = $cancel
     $f.Controls.Add($outer)
     $script:SetCtl = $c
+
+    # options that only matter when the one above them is on are greyed out while it's off
+    $script:SyncSettings = {
+        $cc = $script:SetCtl; if (-not $cc) { return }
+        $snd = $cc.Sound.Checked; $tick = @($script:TickStyles.Keys)[[Math]::Max(0, $cc.Style.SelectedIndex)] -ne 'none'
+        foreach ($pair in @(
+                @($cc.LongOn.Checked, @($cc.LongEvery, $cc.LongMin)),
+                @($cc.Hours.Checked, @($cc.Start, $cc.End)),
+                @($cc.CalOn.Checked, @($cc.CalLead)),
+                @($cc.Eod.Checked, @($cc.EodH)),
+                @($cc.Eye.Checked, @($cc.EyeMin)),
+                @($cc.Desk.Checked, @($cc.DeskSit, $cc.DeskStand)),
+                @($cc.PauseM.Checked, @($cc.PauseMusic, $cc.ResumeM)),
+                @($snd, @($cc.Style, $cc.Prev, $cc.Vol)),
+                @(($snd -and $tick), @($cc.Whole)))) {
+            foreach ($x in $pair[1]) { if ($x.Enabled -ne [bool]$pair[0]) { $x.Enabled = [bool]$pair[0] } }
+        }
+    }
+    foreach ($x in @($c.LongOn, $c.Hours, $c.CalOn, $c.Eod, $c.Eye, $c.Desk, $c.PauseM, $c.Sound)) { $x.add_CheckedChanged({ & $script:SyncSettings }) }
+    $c.Style.add_SelectedIndexChanged({ & $script:SyncSettings })
+    & $script:SyncSettings
     & $script:SyncHotKeys
+    Set-SettingsLook $f
+    # reopen where you left off (the welcome screen always starts on Schedule)
+    & $script:ShowSettingsTab $(if (-not $FirstRun -and $script:SettingsTab -ge 0 -and $script:SettingsTab -lt $pages.Count) { $script:SettingsTab } else { 0 })
+    $c.CalHint.ForeColor = $(if ($script:CalStatusBad) { Get-ErrorColor } else { Get-HintColor })
     $ok.add_Click({
         param($s, $e)
-        $x = [TimeSpan]::Zero
-        if ($script:SetCtl.Hours.Checked -and (-not [TimeSpan]::TryParse($script:SetCtl.Start.Text, [ref]$x) -or -not [TimeSpan]::TryParse($script:SetCtl.End.Text, [ref]$x))) {
-            $script:SetCtl.Tabs.SelectedIndex = 0; [void]$script:SetCtl.Start.Focus()   # the times are on the Schedule tab
-            [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), 'Please enter times like 07:30 and 22:00.', 'Tinop')
-            return
-        }
+        $cc = $script:SetCtl
+        $p = Get-HoursProblem $cc.Hours.Checked $cc.Start.Text $cc.End.Text
+        if ($p) { & $script:ShowSettingsTab 0; [void]$cc.Start.Focus(); [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $p, 'Tinop'); return }
+        $p = Get-CalendarProblem $cc.CalOn.Checked $cc.CalUrl.Text
+        if ($p) { & $script:ShowSettingsTab 1; [void]$cc.CalUrl.Focus(); [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $p, 'Tinop'); return }
         $s.FindForm().DialogResult = [System.Windows.Forms.DialogResult]::OK
     })
+    $f.add_Shown({ param($s, $e) $s.Activate() })    # comes to the front, without staying on top of everything
 
     if ($NoShow) { $f.Dispose(); return }
     $script:SettingsOpen = $true

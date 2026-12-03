@@ -246,7 +246,7 @@ function Update-CalendarWindow {
     $script:CalEvents = @(Get-CalendarMeetings $script:CalRaw $now.Date.AddDays(-1) $now.Date.AddDays(3))
     $script:CalExpandedAt = [DateTime]::UtcNow
 }
-function Test-CalendarOn { [bool]$script:S.CalendarOn -and [bool]([string]$script:S.CalendarUrl) }
+function Test-CalendarOn { [bool]$script:S.CalendarOn -and [bool](ConvertTo-CalendarUrl ([string]$script:S.CalendarUrl)) }
 function Get-CurrentMeeting([datetime]$now = (Get-Date)) {
     if (-not (Test-CalendarOn)) { return $null }
     if (([DateTime]::UtcNow - $script:CalExpandedAt).TotalHours -ge 1) { Update-CalendarWindow }   # a new day needs its meetings worked out
@@ -282,38 +282,40 @@ function ConvertTo-CalendarUrl([string]$url) {
     $u
 }
 function Read-CalendarCache { if (Test-Path $CalendarCache) { try { [void](Set-CalendarText ([IO.File]::ReadAllText($CalendarCache))) } catch { Write-Log "calendar cache read: $_" } } }
-# Checks a link now (Settings > Check link). Returns what it found, or why it didn't work.
-function Test-CalendarLink([string]$url) {
-    $u = ConvertTo-CalendarUrl $url
-    if (-not $u) { return @{ Ok = $false; Text = 'Use the private link that starts with https:// (or webcal://).' } }
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $wc = [Net.WebClient]::new(); $wc.Encoding = [Text.Encoding]::UTF8; $wc.Headers['User-Agent'] = "Tinop/$TinopVersion"
-        $text = $wc.DownloadString($u)
-        if ($text -notmatch 'BEGIN:VCALENDAR') { return @{ Ok = $false; Text = "That link doesn't lead to a calendar. Copy the private iCal (.ics) address." } }
-        $n = Set-CalendarText $text -Save
-        $script:CalFetchedAt = [DateTime]::UtcNow
-        @{ Ok = $true; Text = $script:CalStatus; Count = $n }
-    } catch { @{ Ok = $false; Text = "Couldn't read the calendar: " + $_.Exception.GetBaseException().Message } }
+# Starts reading a link in the background; returns the download (a Task) to look at once it's done.
+function Start-CalendarDownload([string]$u) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $wc = [Net.WebClient]::new(); $wc.Encoding = [Text.Encoding]::UTF8; $wc.Headers['User-Agent'] = "Tinop/$TinopVersion"
+    $wc.DownloadStringTaskAsync($u)
+}
+# What a finished download found: @{ Ok; Text } (and the calendar is read in when it worked).
+function Read-CalendarResult($task) {
+    if ($task.IsFaulted -or $task.IsCanceled) {
+        $why = $(if ($task.Exception) { $task.Exception.GetBaseException().Message } else { 'it took too long.' })
+        return @{ Ok = $false; Text = "Couldn't read the calendar: $why" }
+    }
+    $text = [string]$task.Result
+    if ($text.Length -gt 10MB -or $text -notmatch 'BEGIN:VCALENDAR') { return @{ Ok = $false; Text = "That link doesn't lead to a calendar. Copy the private iCal (.ics) address." } }
+    try { $n = Set-CalendarText $text -Save } catch { return @{ Ok = $false; Text = "Couldn't read the calendar: $($_.Exception.Message)" } }
+    $script:CalFetchedAt = [DateTime]::UtcNow; $script:CalStatusBad = $false
+    @{ Ok = $true; Text = $script:CalStatus; Count = $n }
 }
 function Start-CalendarFetch {
     if (-not (Test-CalendarOn) -or $script:Headless) { return }
     if ($script:CalTask -and -not $script:CalTask.IsCompleted) { return }
-    $u = ConvertTo-CalendarUrl ([string]$script:S.CalendarUrl); if (-not $u) { return }
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $wc = [Net.WebClient]::new(); $wc.Encoding = [Text.Encoding]::UTF8; $wc.Headers['User-Agent'] = "Tinop/$TinopVersion"
-        $script:CalTask = $wc.DownloadStringTaskAsync($u)
-    } catch { Write-Log "calendar fetch: $_" }
+    try { $script:CalTask = Start-CalendarDownload (ConvertTo-CalendarUrl ([string]$script:S.CalendarUrl)) } catch { Write-Log "calendar fetch: $_" }
 }
+# Picks up a finished read. If it didn't work, Tinop keeps the last copy, tries again later, and Settings says why.
 function Receive-CalendarFetch {
     $t = $script:CalTask
     if (-not $t -or -not $t.IsCompleted) { return }
     $script:CalTask = $null
-    if ($t.IsFaulted -or $t.IsCanceled) { return }                                      # offline: keep the last copy, try later
-    $text = $t.Result
-    if ($text.Length -gt 10MB -or $text -notmatch 'BEGIN:VCALENDAR') { return }
-    try { [void](Set-CalendarText $text -Save); $script:CalFetchedAt = [DateTime]::UtcNow } catch { Write-Log "calendar read: $_" }
+    $r = Read-CalendarResult $t
+    if (-not $r.Ok) {
+        $why = $r.Text.TrimEnd(); if ($why -notmatch '[.!?]$') { $why += '.' }
+        $script:CalStatus = 'Last check at {0}: {1} Tinop keeps using the last copy it read and tries again in 15 minutes.' -f (Get-Date).ToString('t'), $why
+        $script:CalStatusBad = $true; Write-Log "calendar: $($r.Text)"
+    }
 }
 # Every minute: pick up a finished read; read again every 15 minutes.
 function Start-CalendarTimer {
