@@ -79,38 +79,49 @@ $LogoGreen  = @((Rgb 248 220 58), (Rgb 232 130 30))
 $LogoOrange = @((Rgb 255 150 110), (Rgb 222 64 46))
 $LogoGrey   = @((Rgb 210 212 220), (Rgb 128 132 144))
 
-# Different every time, so you don't tune it out.
+# Different every time, so you don't tune it out. Each has a move for the figure on the break screen (M) and
+# the part of the body it works (A); one break after another works a different part.
+# Moves: reach, march, roll, calf, squat, open, twist, lunge, shake, tilt, wall, lean, balance, look, stand.
 # What to do on a longer break (every few stand-ups)
 $script:LongActivities = @(
-    'Go for a short walk - around the house, the office, or outside.',
-    'Step outside for some fresh air and daylight.',
-    'Refill your water bottle and drink a full glass while you walk around.',
-    'Do a full-body stretch: neck, shoulders, back, hips and legs.',
-    'Make a cup of tea or coffee - standing up, away from the screen.',
-    'Tidy up a room for a few minutes. Your back and eyes will thank you.',
-    'Walk up and down the stairs a few times, then rest your eyes on something far away.'
+    @{ T = 'Go for a short walk - around the house, the office, or outside.'; M = 'march'; A = 'legs' },
+    @{ T = 'Step outside for some fresh air and daylight.'; M = 'march'; A = 'eyes' },
+    @{ T = 'Refill your water bottle and drink a full glass while you walk around.'; M = 'march'; A = 'legs'; Water = $true },
+    @{ T = 'Do a full-body stretch: neck, shoulders, back, hips and legs.'; M = 'reach'; A = 'back' },
+    @{ T = 'Make a cup of tea or coffee - standing up, away from the screen.'; M = 'stand'; A = 'eyes' },
+    @{ T = 'Tidy up a room for a few minutes. Your back and eyes will thank you.'; M = 'march'; A = 'back' },
+    @{ T = 'Walk up and down the stairs a few times, then rest your eyes on something far away.'; M = 'march'; A = 'legs' }
 )
 $script:Activities = @(
-    'Stand up and reach both arms to the ceiling. Hold for 10 seconds.',
-    'Walk to the kitchen and drink a glass of water.',
-    'Roll your shoulders backwards 10 times, then forwards 10 times.',
-    'Do 10 calf raises: up on your toes, then slowly down.',
-    'Bend forward towards your toes and take 5 slow breaths.',
-    'March on the spot for 30 seconds. Knees up!',
-    'Look out of a window at something far away and rest your eyes.',
-    'Do 10 slow squats (or stand up and sit down 10 times).',
-    'Clasp your hands behind your back and open up your chest.',
-    'Twist gently left and right, 5 times each side.',
-    'Walk around the room twice.',
-    'Step one foot forward into a gentle lunge. 20 seconds each side.',
-    'Shake out your hands and arms, then stretch your wrists.',
-    'Tilt your head ear-to-shoulder, 15 seconds each side.',
-    'Stand with your back against a wall: heels, hips, head touching. Hold 20 seconds.',
-    'If there are stairs nearby, walk up and down one flight.',
-    'Put your hands on your lower back and lean back gently. 5 breaths.',
-    'Stand on one leg for 20 seconds, then switch.'
+    @{ T = 'Stand up and reach both arms to the ceiling. Hold for 10 seconds.'; M = 'reach'; A = 'arms' },
+    @{ T = 'Walk to the kitchen and drink a glass of water.'; M = 'march'; A = 'legs'; Water = $true },
+    @{ T = 'Roll your shoulders backwards 10 times, then forwards 10 times.'; M = 'roll'; A = 'arms' },
+    @{ T = 'Do 10 calf raises: up on your toes, then slowly down.'; M = 'calf'; A = 'legs' },
+    @{ T = 'Bend forward towards your toes and take 5 slow breaths.'; M = 'squat'; A = 'back' },
+    @{ T = 'March on the spot for 30 seconds. Knees up!'; M = 'march'; A = 'legs' },
+    @{ T = 'Look out of a window at something far away and rest your eyes.'; M = 'look'; A = 'eyes' },
+    @{ T = 'Do 10 slow squats (or stand up and sit down 10 times).'; M = 'squat'; A = 'legs' },
+    @{ T = 'Clasp your hands behind your back and open up your chest.'; M = 'open'; A = 'arms' },
+    @{ T = 'Twist gently left and right, 5 times each side.'; M = 'twist'; A = 'back' },
+    @{ T = 'Walk around the room twice.'; M = 'march'; A = 'legs' },
+    @{ T = 'Step one foot forward into a gentle lunge. 20 seconds each side.'; M = 'lunge'; A = 'legs' },
+    @{ T = 'Shake out your hands and arms, then stretch your wrists.'; M = 'shake'; A = 'arms' },
+    @{ T = 'Tilt your head ear-to-shoulder, 15 seconds each side.'; M = 'tilt'; A = 'neck' },
+    @{ T = 'Stand with your back against a wall: heels, hips, head touching. Hold 20 seconds.'; M = 'wall'; A = 'back' },
+    @{ T = 'If there are stairs nearby, walk up and down one flight.'; M = 'march'; A = 'legs' },
+    @{ T = 'Put your hands on your lower back and lean back gently. 5 breaths.'; M = 'lean'; A = 'back' },
+    @{ T = 'Stand on one leg for 20 seconds, then switch.'; M = 'balance'; A = 'legs' }
 )
-
+# Picks a break activity that works a different part of the body from the last one.
+$script:LastArea = ''
+function Select-Activity([switch]$Long) {
+    $all = $(if ($Long) { $script:LongActivities } else { $script:Activities })
+    $fresh = @($all | Where-Object { $_.A -ne $script:LastArea })
+    if (-not $fresh) { $fresh = @($all) }
+    $pick = Get-Random -InputObject $fresh
+    $script:LastArea = $pick.A
+    $pick
+}
 # Short, practical health tips shown on the break screen, in the heads-up and between breaks.
 # General wellbeing advice only - not a replacement for a doctor's.
 $script:Tips = @(
