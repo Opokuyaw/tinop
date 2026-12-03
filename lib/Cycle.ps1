@@ -102,6 +102,7 @@ function Reset-Cycle {
     $script:TipShown = $false
     $script:HeldFor = ''
     $script:PulledMeeting = $null
+    $script:NaturalTaken = $false; $script:LastFg = $null
     if ($script:Phase -eq 'Warning') { Hide-Warning }
     if ($script:Phase -ne 'Break') { $script:Phase = 'Sitting' }
 }
@@ -170,6 +171,23 @@ function Invoke-Tick {
                 $rem = Get-Remaining
             }
         }
+    }
+    # A natural pause: in the last few minutes before a break, stopping typing for a moment or switching to
+    # another app is a good stopping point, so the heads-up starts then (up to 3 minutes early) instead of
+    # interrupting you mid-sentence. Never during a call or a meeting. No pause: the break comes on time.
+    if ($script:S.NaturalPause -and $script:Phase -eq 'Sitting' -and -not $script:NaturalTaken -and [int]$script:S.WarnSeconds -gt 0) {
+        $warn = [Math]::Max([double]$script:S.WarnSeconds, 0)
+        if ($rem -le $warn + 180 -and $rem -gt $warn + 5) {
+            $fg = $(if ($script:Headless) { $script:FakeFg } else { [string][SubNative]::GetForegroundWindow() })
+            $paused = $idle -ge 20                                                          # (being away long enough was handled above)
+            $switched = $script:LastFg -and $fg -ne $script:LastFg
+            $script:LastFg = $fg
+            if (($paused -or $switched) -and -not (Get-BusyReason) -and -not (Get-CurrentMeeting)) {
+                $script:NaturalTaken = $true
+                $script:TargetSeconds = $script:SatSeconds + [Math]::Max($warn, 1)
+                $rem = Get-Remaining
+            }
+        } else { $script:LastFg = $null }
     }
     # On a call, presenting or full screen when a break is near? Hold it (and its heads-up) until you're done.
     # The break stays just out of reach, so once you're free the heads-up counts down in full before it starts.

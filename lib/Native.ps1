@@ -17,6 +17,8 @@ public static class SubNative {
     private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    // The window you're working in, to notice a switch to another app (a natural moment for a break).
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     // Makes a font file usable by Tinop's own text drawing, for this process only (0x10 = FR_PRIVATE): nothing is installed.
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceEx(string lpszFilename, uint fl, IntPtr pdv);
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);

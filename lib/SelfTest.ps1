@@ -4,7 +4,7 @@
 
 function Assert($cond, [string]$what) { if (-not $cond) { throw "FAILED: $what" } }
 function Step-Tick([int]$n = 1) { for ($i = 0; $i -lt $n; $i++) { $script:LastTick = [DateTime]::UtcNow.AddSeconds(-1); Invoke-Tick } }
-$script:S.Sound = $false
+$script:S.Sound = $false; $script:S.NaturalPause = $false   # (tested on its own below)
 Build-Tray
 $script:S.IntervalMinutes = 1; $script:S.WarnSeconds = 30; $script:S.BreakMinutes = 1; $script:S.MaxSnoozes = 2
 Reset-Cycle
@@ -479,6 +479,18 @@ Hide-Warning; $script:Phase = 'Sitting'; Reset-Cycle; $script:SatSeconds = 300
 $script:CalEvents = @(@{ Start = (Get-Date).AddMinutes(8); End = (Get-Date).AddMinutes(38); Title = 'Early'; Key = 'k2' })
 Step-Tick; Assert ($script:Phase -eq 'Sitting' -and $script:PulledFor -ne 'k2') 'just after a break, a meeting soon does not bring the next one forward'
 $script:S.CalendarOn = $false; $script:S.CalendarUrl = ''; $script:CalEvents = @(); $script:PulledFor = ''; Reset-Cycle
+
+# a natural pause: in the last 3 minutes, a typing pause or an app switch starts the heads-up early
+$script:S.NaturalPause = $true; $script:S.IntervalMinutes = 30; $script:S.WarnSeconds = 60; $script:FakeBusy = ''; $script:FakeIdle = 0; $script:FakeFg = 'w1'
+$script:Phase = 'Sitting'; Reset-Cycle; $script:SatSeconds = 1500
+$script:FakeIdle = 25; Step-Tick; Assert ($script:Phase -eq 'Sitting') 'a pause 5 minutes before the break changes nothing'
+$script:FakeIdle = 0; $script:SatSeconds = 1600; Step-Tick 3; Assert ($script:Phase -eq 'Sitting' -and -not $script:NaturalTaken) 'typing in the same app: the break stays on time'
+$script:FakeFg = 'w2'; Step-Tick; Assert ($script:Phase -eq 'Warning' -and $script:NaturalTaken -and $script:WarnSub.Text -like 'Good moment*') 'switching apps in the last minutes: the heads-up comes now'
+Invoke-Snooze; $script:FakeFg = 'w3'; $script:SatSeconds = $script:TargetSeconds - 150; Step-Tick; Assert ($script:Phase -eq 'Sitting') 'after a snooze, no second early heads-up'
+$script:Phase = 'Sitting'; Reset-Cycle; $script:SatSeconds = 1650; $script:FakeIdle = 0; Step-Tick
+$script:FakeBusy = 'call:Zoom'; $script:FakeIdle = 30; Step-Tick; Assert (-not $script:NaturalTaken) 'quiet on a call is not a natural pause'
+$script:FakeBusy = ''; Step-Tick; Assert ($script:Phase -eq 'Warning' -and $script:NaturalTaken) 'a typing pause in the last minutes: the heads-up comes now'
+Hide-Warning; $script:Phase = 'Sitting'; $script:S.NaturalPause = $false; $script:FakeIdle = 0; $script:FakeFg = $null; Reset-Cycle
 
 # updates: reading GitHub's answer about the latest release
 Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'

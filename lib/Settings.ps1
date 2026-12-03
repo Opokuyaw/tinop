@@ -29,6 +29,7 @@ $script:Defaults = [ordered]@{
     FocusMusicVolume  = 60
     Volume            = 70
     HoldWhenBusy      = $true
+    NaturalPause      = $true
     CalendarOn        = $false
     CalendarUrl       = ''
     CalendarLead      = 10

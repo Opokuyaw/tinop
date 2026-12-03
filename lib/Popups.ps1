@@ -262,6 +262,7 @@ function Show-Warning {
     $script:WarnSub.Text = $(if ($script:WarnIsLong) {
         'You have been at it for a while. A longer break ({0} min) is coming - a good time for a walk or some water.' -f $script:S.LongBreakMinutes
     } else { 'Wrap up what you are doing. A short stand-up break is coming.' })
+    if ($script:NaturalTaken -and -not $script:WarnIsLong) { $script:WarnSub.Text = 'Good moment to pause. A short stand-up break is coming.' }   # started at a natural pause
     $pm = $script:PulledMeeting   # brought forward for a meeting? say so
     if ($pm -and $pm.Start -gt (Get-Date)) {
         $script:WarnSub.Text = 'Your {0} meeting ({1}) starts in {2} min - stand up now, before it.' -f $pm.Start.ToString('t'), $(if ($pm.Title.Length -gt 30) { $pm.Title.Substring(0, 29) + '...' } else { $pm.Title }), [int][Math]::Ceiling(($pm.Start - (Get-Date)).TotalMinutes)
