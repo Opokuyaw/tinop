@@ -401,6 +401,11 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $t = & $newTab 'Habits'
     $c.Goal = & $num 1 30 $script:S.DailyGoal; & $add 'Daily goal (breaks a day, shown in Your week)' $c.Goal
     $c.Water = & $chk 'Count glasses of water (a button on the break screen and in the tray menu)' ([bool]$script:S.WaterOn); & $add $c.Water $null
+    $eod = [System.Windows.Forms.FlowLayoutPanel]::new(); $eod.AutoSize = $true; $eod.WrapContents = $false; $eod.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
+    $c.Eod = & $chk 'Nudge me to wrap up, with a summary of my day, after' ([bool]$script:S.EndOfDayOn); $c.Eod.Margin = [System.Windows.Forms.Padding]::new(0, (Px 3), (Px 6), 0)
+    $c.EodH = & $num 2 14 $script:S.EndOfDayHours
+    $eodL = [System.Windows.Forms.Label]::new(); $eodL.Text = 'hours at my desk'; $eodL.AutoSize = $true; $eodL.Margin = [System.Windows.Forms.Padding]::new((Px 4), (Px 6), 0, 0)
+    $eod.Controls.AddRange(@($c.Eod, $c.EodH, $eodL)); & $add $eod $null
     # (habits-extra)
 
     # ---- Sounds & music
@@ -519,6 +524,8 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.NaturalPause      = [bool]$c.Natural.Checked
         $script:S.DailyGoal         = [int]$c.Goal.Value
         $script:S.WaterOn           = [bool]$c.Water.Checked
+        $script:S.EndOfDayOn        = [bool]$c.Eod.Checked
+        $script:S.EndOfDayHours     = [int]$c.EodH.Value
         # (habits-save)
         $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
         $script:S.CalendarOn        = [bool]$c.CalOn.Checked

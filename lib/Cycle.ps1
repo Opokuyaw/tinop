@@ -107,6 +107,31 @@ function Reset-Cycle {
     if ($script:Phase -ne 'Break') { $script:Phase = 'Sitting' }
 }
 
+# ---------------------------------------------------------------- end of the day
+# Once a day: after this many hours sitting at the PC, a nudge to wrap up with a summary of the day;
+# or, with "only remind me between" set, the summary when those hours end. (Wrapped = shown today.)
+function Get-DaySummary {
+    $td = Get-TodayStats
+    $s = '{0} break{1} done' -f $td.Done, $(if ($td.Done -eq 1) { '' } else { 's' })
+    if ($td.Longest -ge 1) { $s += ', longest stretch sitting {0}' -f (Format-Duration $td.Longest) }
+    if ($td.Water -gt 0) { $s += ', ' + (Format-Glasses $td.Water) + ' of water' }
+    $s + '.'
+}
+function Test-EndOfDay([switch]$HoursOver) {
+    if (-not $script:S.EndOfDayOn) { return }
+    $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
+    if ([int]$day.Wrapped -gt 0) { return }
+    if ($HoursOver) {
+        if ($day.Sat -lt 30) { return }                               # barely used the PC today: nothing to sum up
+        $title = 'That''s it for today'; $lead = 'Your reminders are done for the day. '
+    } elseif ($day.Sat -ge [double]$script:S.EndOfDayHours * 60) {
+        $title = 'That''s {0} at your desk today' -f (Format-Duration $day.Sat); $lead = 'Time to wrap up? '
+    } else { return }
+    $day.Wrapped = 1; Save-Stats
+    Show-Toast $title ($lead + 'Today: ' + (Get-DaySummary)) 15
+    Play-Soft
+}
+
 function Invoke-Tick {
     $now = [DateTime]::UtcNow
     $delta = ($now - $script:LastTick).TotalSeconds
@@ -135,7 +160,7 @@ function Invoke-Tick {
         Play-Sfx 'backon'
     }
     if (-not (Test-ActiveHours)) {
-        if ($script:SatSeconds -gt 0) { Reset-Cycle }
+        if ($script:SatSeconds -gt 0) { Reset-Cycle; Test-EndOfDay -HoursOver }   # your hours just ended: the day's summary
         $script:SessionsSinceLong = 0
         $script:MusicArmed = $true
         Update-Tray; return
@@ -156,6 +181,7 @@ function Invoke-Tick {
 
     $script:SatSeconds += [Math]::Min($delta, 5)
     Add-SittingTime ([Math]::Min($delta, 5)) $script:SatSeconds    # today's sitting time and longest stretch
+    Test-EndOfDay                                                   # been at it long enough today? a nudge to wrap up
     $rem = Get-Remaining
     # Your calendar: a meeting soon, and the break would land in it? Take it now instead, before the meeting
     # (once you've sat at least half your interval, and only if the break can finish before the meeting starts).

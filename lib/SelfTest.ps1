@@ -373,6 +373,16 @@ Assert ((Add-Water) -eq 1 -and (Add-Water) -eq 2 -and (Get-WeekSummary).Water -e
 Update-Tray -Menu; Assert ($script:MiWater.Available -and $script:MiWater.Text -like '*(2 today)') 'the tray menu shows the glasses so far'
 $script:S.WaterOn = $false; Update-Tray -Menu; Assert (-not $script:MiWater.Available) 'the water counter can be turned off'; $script:S.WaterOn = $true
 Assert ((Format-Glasses 1) -eq '1 glass' -and (Format-Glasses 3) -eq '3 glasses') 'one glass, three glasses'
+# end of the day: one nudge with a summary, after the hours you set
+$script:Stats = @{}; $script:S.EndOfDayOn = $true; $script:S.EndOfDayHours = 8; $script:LastToast = ''
+$dd = Get-StatDay (Get-Date).ToString('yyyy-MM-dd'); $dd.Sat = 470; $dd.Done = 6; $dd.Longest = 55; $dd.Water = 2
+Test-EndOfDay; Assert ($script:LastToast -eq '') 'no nudge before 8 hours'
+$dd.Sat = 481; Test-EndOfDay; Assert ($script:LastToast -eq "That's 8h 01 at your desk today" -and $dd.Wrapped -eq 1) 'after 8 hours: a nudge to wrap up'
+Assert ((Get-DaySummary) -eq '6 breaks done, longest stretch sitting 55 min, 2 glasses of water.') 'the summary of the day'
+$script:LastToast = ''; Test-EndOfDay; Test-EndOfDay -HoursOver; Assert ($script:LastToast -eq '') 'only once a day'
+$dd.Wrapped = 0; Test-EndOfDay -HoursOver; Assert ($script:LastToast -eq "That's it for today") 'when your hours end: the summary'
+$dd.Wrapped = 0; $dd.Sat = 600; $script:S.EndOfDayOn = $false; $script:LastToast = ''; Test-EndOfDay; Assert ($script:LastToast -eq '') 'the nudge can be turned off'
+$script:S.EndOfDayOn = $true
 $script:Stats = $keepStats; Save-Stats
 
 # guided moves: every activity has a move the figure knows, and breaks rotate around the body

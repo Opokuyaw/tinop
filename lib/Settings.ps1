@@ -32,6 +32,8 @@ $script:Defaults = [ordered]@{
     NaturalPause      = $true
     DailyGoal         = 8
     WaterOn           = $true
+    EndOfDayOn        = $true
+    EndOfDayHours     = 8
     CalendarOn        = $false
     CalendarUrl       = ''
     CalendarLead      = 10
@@ -155,7 +157,7 @@ function Read-Stats {
                 $sh = [int[]]::new(24)
                 if ($p.Value.SnoozeHours) { $i = 0; foreach ($x in @($p.Value.SnoozeHours)) { if ($i -lt 24) { $sh[$i] = [int]$x }; $i++ } }
                 $h[$p.Name] = @{ Done = [int]$p.Value.Done; Skipped = [int]$p.Value.Skipped; Snoozed = [int]$p.Value.Snoozed; Moved = $mv
-                    Sat = [double]$p.Value.Sat; Longest = [double]$p.Value.Longest; SnoozeHours = $sh; Water = [int]$p.Value.Water; Eye = [int]$p.Value.Eye }
+                    Sat = [double]$p.Value.Sat; Longest = [double]$p.Value.Longest; SnoozeHours = $sh; Water = [int]$p.Value.Water; Eye = [int]$p.Value.Eye; Wrapped = [int]$p.Value.Wrapped }
             }
         } catch { Write-Log "stats read: $_" }
     }
@@ -166,13 +168,13 @@ function Get-StatDay([string]$d) {
     # until a break actually finishes (Add-MovedMinutes) - a snooze or skip doesn't make the minutes known
     if (-not $script:Stats.ContainsKey($d)) { $script:Stats[$d] = New-StatDay }
     $day = $script:Stats[$d]
-    foreach ($k in 'Sat', 'Longest', 'Water', 'Eye') { if (-not $day.ContainsKey($k)) { $day[$k] = 0 } }   # days saved by older versions
+    foreach ($k in 'Sat', 'Longest', 'Water', 'Eye', 'Wrapped') { if (-not $day.ContainsKey($k)) { $day[$k] = 0 } }   # days saved by older versions
     if (-not $day.SnoozeHours) { $day.SnoozeHours = [int[]]::new(24) }
     $day
 }
 # Per day: breaks done / skipped / snoozed, minutes on breaks (Moved), minutes sitting (Sat), the longest unbroken
 # sitting stretch in minutes (Longest), snoozes per hour of the day (SnoozeHours), glasses of water, eye breaks.
-function New-StatDay { @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0; Sat = 0.0; Longest = 0.0; SnoozeHours = [int[]]::new(24); Water = 0; Eye = 0 } }
+function New-StatDay { @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0; Sat = 0.0; Longest = 0.0; SnoozeHours = [int[]]::new(24); Water = 0; Eye = 0; Wrapped = 0 } }
 $script:StatsSavedAt = [DateTime]::MinValue
 function Save-Stats { $script:StatsSavedAt = [DateTime]::UtcNow; try { $script:Stats | ConvertTo-Json -Depth 4 | Set-Content -Path $StatsPath -Encoding UTF8 } catch { Write-Log "stats write: $_" } }
 function Add-Stat([string]$Field) {
