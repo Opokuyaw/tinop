@@ -19,6 +19,9 @@ public static class SubNative {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     // The window you're working in, to notice a switch to another app (a natural moment for a break).
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    // Windows' Settings > Accessibility > Visual effects > Animation effects (SPI_GETCLIENTAREAANIMATION).
+    [DllImport("user32.dll")] private static extern bool SystemParametersInfo(uint action, uint param, ref bool value, uint ini);
+    public static bool AnimationsOn() { bool v = true; try { if (!SystemParametersInfo(0x1042, 0, ref v, 0)) return true; } catch { return true; } return v; }
     // Makes a font file usable by Tinop's own text drawing, for this process only (0x10 = FR_PRIVATE): nothing is installed.
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] public static extern int AddFontResourceEx(string lpszFilename, uint fl, IntPtr pdv);
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);

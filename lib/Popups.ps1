@@ -28,7 +28,7 @@ function Show-Toast([string]$title, [string]$text, [int]$seconds = 7) {
         $bottom = $wa.Bottom - (Px 16)
         if ($script:WarnForm -and $script:WarnForm.Visible) { $bottom = $script:WarnForm.Top - (Px 10) }
         $script:ToastFinalY = $bottom - $f.Height
-        $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:ToastFinalY + (Px 40))
+        $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:ToastFinalY + (Get-SlidePx))
         $f.Show()
         $script:ToastForm = $f; $script:ToastLogo = $logo
         $script:ToastShownAt = [DateTime]::UtcNow
@@ -295,7 +295,7 @@ function Set-WarnPosition {
     $f = $script:WarnForm
     $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $script:WarnFinalY = $wa.Bottom - $f.Height - (Px 16)
-    $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:WarnFinalY + (Px 40))
+    $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:WarnFinalY + (Get-SlidePx))
 }
 function Show-Warning {
     $script:Phase = 'Warning'

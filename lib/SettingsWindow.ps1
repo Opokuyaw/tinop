@@ -409,6 +409,9 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $hkText = 'Keyboard shortcuts in any app: Ctrl+Alt+B for a break now, Ctrl+Alt+S to snooze'
     if ($script:HotKeyFails) { $hkText += ' (' + ($script:HotKeyFails -join ' and ') + ' already used by another app)' }
     $c.HotKeys = & $chk $hkText ([bool]$script:S.HotKeysOn); $c.HotKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0); & $add $c.HotKeys $null
+    $mText = 'Less motion: no drifting lights, particles, confetti or moving figure'
+    if ([string]$script:S.ReducedMotion -notin 'on', 'off') { $mText += $(if (Test-WindowsAnimOff) { ' (on, like Windows'' animation setting)' } else { ' (follows Windows'' animation setting)' }) }
+    $c.Motion = & $chk $mText (Test-ReducedMotion); & $add $c.Motion $null
     # (habits-extra)
 
     # ---- Sounds & music
@@ -531,6 +534,9 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $script:S.EndOfDayHours     = [int]$c.EodH.Value
         $hkWas = [bool]$script:S.HotKeysOn; $script:S.HotKeysOn = [bool]$c.HotKeys.Checked
         if ($hkWas -ne $script:S.HotKeysOn) { Start-HotKeys }
+        $wantStill = [bool]$c.Motion.Checked                     # left as Windows has it: keep following Windows
+        if ([string]$script:S.ReducedMotion -notin 'on', 'off' -and $wantStill -eq (Test-WindowsAnimOff)) { $script:S.ReducedMotion = 'auto' }
+        else { $script:S.ReducedMotion = $(if ($wantStill) { 'on' } else { 'off' }) }
         # (habits-save)
         $calChanged = ([string]$script:S.CalendarUrl) -ne $c.CalUrl.Text.Trim() -or [bool]$script:S.CalendarOn -ne [bool]$c.CalOn.Checked
         $script:S.CalendarOn        = [bool]$c.CalOn.Checked

@@ -540,6 +540,14 @@ Invoke-Skip; Reset-Cycle
 $hk = [HotKeys]::new(); $okB = $hk.Add(901, 3, [System.Windows.Forms.Keys]::F13); $hk.Dispose()
 Assert $okB 'a shortcut can be registered with Windows and released again'
 
+# less motion: follows Windows until you choose
+$script:S.ReducedMotion = 'auto'; $script:FakeAnimOff = $false; Assert (-not (Test-ReducedMotion) -and (Get-SlidePx) -gt 0) 'animations on in Windows: full motion'
+$script:FakeAnimOff = $true; Assert ((Test-ReducedMotion) -and (Get-SlidePx) -eq 0) 'animations off in Windows: less motion, windows appear without sliding'
+$script:S.ReducedMotion = 'off'; Assert (-not (Test-ReducedMotion)) 'your own choice wins over Windows'
+$script:S.ReducedMotion = 'on'; $script:FakeAnimOff = $false; Assert (Test-ReducedMotion) 'less motion when you ask for it'
+$script:S.ReducedMotion = 'auto'
+Assert ([SubNative]::AnimationsOn() -is [bool]) "Windows' animation setting can be read"
+
 # updates: reading GitHub's answer about the latest release
 Assert ($TinopVersion -match '^\d+\.\d+\.\d+$') 'Tinop has a version number'
 Assert ($script:S.UpdateCheck) 'the daily update check is on by default'

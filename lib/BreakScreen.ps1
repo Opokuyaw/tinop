@@ -21,6 +21,8 @@ using System.Windows.Shapes;
 // PowerShell) keeps the screen quick to open; WPF then runs the animations on the graphics card.
 public static class BreakFx {
     static readonly Random rnd = new Random();
+    // Less motion (Tinop's setting, or Windows' animation effects off): nothing drifts, hops, bursts or bobs.
+    public static bool Still;
     static Duration Ms(double ms) { return new Duration(TimeSpan.FromMilliseconds(ms)); }
     public static DoubleAnimation Anim(double from, double to, double ms, int ease) {
         DoubleAnimation a = new DoubleAnimation(from, to, Ms(ms));
@@ -37,6 +39,7 @@ public static class BreakFx {
     // so every one is noted here and StopAll() ends them when the break screen goes away.
     static readonly List<KeyValuePair<IAnimatable, DependencyProperty>> forever = new List<KeyValuePair<IAnimatable, DependencyProperty>>();
     static void Forever(IAnimatable target, DependencyProperty dp, AnimationTimeline a) {
+        if (Still) return;
         target.BeginAnimation(dp, a);
         forever.Add(new KeyValuePair<IAnimatable, DependencyProperty>(target, dp));
     }
@@ -72,6 +75,7 @@ public static class BreakFx {
 
     // small soft particles drifting upward, twinkling as they go
     public static void Motes(Canvas c, double W, double H, Color tint, int n) {
+        if (Still) return;
         SolidColorBrush white = new SolidColorBrush(Colors.White); white.Freeze();
         SolidColorBrush tinted = new SolidColorBrush(tint); tinted.Freeze();
         for (int i = 0; i < n; i++) {
@@ -151,6 +155,7 @@ public static class BreakFx {
         root.BeginAnimation(UIElement.OpacityProperty, Anim(0, 1, 450, 1));
         aurora.BeginAnimation(UIElement.OpacityProperty, Anim(0, 1, 1600, 1));
         int i = 0;
+        if (Still) return;                                   // (just the fade in)
         foreach (UIElement el in content.Children) {
             TranslateTransform tt = new TranslateTransform(); el.RenderTransform = tt;
             DoubleAnimation a = Anim(26, 0, 700, 1); a.BeginTime = TimeSpan.FromMilliseconds(150 + i * 80);
@@ -163,6 +168,7 @@ public static class BreakFx {
     }
 
     public static void Pulse(ScaleTransform s) {
+        if (Still) return;
         s.BeginAnimation(ScaleTransform.ScaleXProperty, Anim(1.06, 1, 380, 1));
         s.BeginAnimation(ScaleTransform.ScaleYProperty, Anim(1.06, 1, 380, 1));
     }
@@ -254,6 +260,7 @@ public static class BreakFx {
 
     // confetti bursting out of a point, arcing up and falling away
     public static void Confetti(Canvas c, Point at, Color[] cols) {
+        if (Still) return;
         for (int i = 0; i < 70; i++) {
             Rectangle r = new Rectangle();
             r.Width = 6 + rnd.NextDouble() * 6; r.Height = 4 + rnd.NextDouble() * 8; r.RadiusX = 1.5; r.RadiusY = 1.5;
@@ -414,12 +421,13 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
         Replace('__L1__', (ConvertTo-Hex $L1)).Replace('__L2__', (ConvertTo-Hex $L2))
     $win = [System.Windows.Markup.XamlReader]::Parse($xaml)
     $ui = @{ Win = $win; Accent = $accent; Accent2 = $accent2 }
+    [BreakFx]::Still = Test-ReducedMotion
     foreach ($n in 'Root', 'Aurora', 'Motes', 'Burst', 'Content', 'Kicker', 'Title', 'Activity', 'Ring', 'Ticks', 'ArcGlow', 'Arc', 'HeadDot', 'Check',
                    'Clock', 'ClockS', 'Breath', 'GlowS', 'GlowRingS', 'Status', 'Buttons', 'Confirm', 'SnoozeBtn', 'SkipBtn', 'KeepBtn', 'SkipYesBtn', 'WaterBtn',
                    'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipBox', 'Figure', 'FigureBox') { $ui[$n] = $win.FindName($n) }
     $ui.Activity.Text = $activity.T
     # the figure shows the move (standing still when you've asked for less motion)
-    try { [BreakFx]::Figure($ui.Figure, [string]$activity.M, (ConvertTo-Wpf $C_Text), (ConvertTo-Wpf $accent), [bool]$script:S.ReducedMotion) }
+    try { [BreakFx]::Figure($ui.Figure, [string]$activity.M, (ConvertTo-Wpf $C_Text), (ConvertTo-Wpf $accent), [BreakFx]::Still) }
     catch { $ui.FigureBox.Visibility = 'Collapsed'; Write-Log "figure: $_" }
     $ui.Tip.Text = Get-NextTip
     $ui.TipAt = Get-Date
@@ -666,7 +674,7 @@ function Invoke-Anim {
         $busy = $true
         if ($script:WarnSlideStart) {
             $k = ($now - $script:WarnSlideStart).TotalMilliseconds / 340
-            $script:WarnForm.Top = [int]($script:WarnFinalY + (1 - (Get-EaseOut $k)) * (Px 40))
+            $script:WarnForm.Top = [int]($script:WarnFinalY + (1 - (Get-EaseOut $k)) * (Get-SlidePx))
             if ($k -ge 1) { $script:WarnSlideStart = $null }
         }
         $target = (Get-Remaining) / [Math]::Max(1.0, [double]$script:S.WarnSeconds)
@@ -703,13 +711,13 @@ function Invoke-Anim {
         if ($now -ge $script:ToastHideAt) {
             $k = ($now - $script:ToastHideAt).TotalMilliseconds / 260
             if ($k -ge 1) { $f.Close(); $f.Dispose(); $script:ToastForm = $null }
-            else { $f.Top = [int]($script:ToastFinalY + (Get-EaseOut $k) * (Px 40)) }
+            else { $f.Top = [int]($script:ToastFinalY + (Get-EaseOut $k) * (Get-SlidePx)) }
         } else {
             $k = ($now - $script:ToastShownAt).TotalMilliseconds / 340
-            if ($k -le 1.05) { $f.Top = [int]($script:ToastFinalY + (1 - (Get-EaseOut $k)) * (Px 40)) }
+            if ($k -le 1.05) { $f.Top = [int]($script:ToastFinalY + (1 - (Get-EaseOut $k)) * (Get-SlidePx)) }
             # the toast's logo gives one hop as it arrives
             $x = (($now - $script:ToastShownAt).TotalMilliseconds - 250) / 550
-            if ($x -gt -0.2 -and $x -lt 1.4) {
+            if ($x -gt -0.2 -and $x -lt 1.4 -and -not (Test-ReducedMotion)) {
                 $script:ToastLogo.HeadDy = [single]$(if ($x -gt 0 -and $x -lt 1) { -6 * [Math]::Sin([Math]::PI * $x) } else { 0 })
                 $x2 = $x - 0.32; $script:ToastLogo.TailDy = [single]$(if ($x2 -gt 0 -and $x2 -lt 1) { -6 * [Math]::Sin([Math]::PI * $x2) } else { 0 })
                 $x3 = $x - 0.16; $script:ToastLogo.DotDy = [single]$(if ($x3 -gt 0 -and $x3 -lt 1) { -6 * [Math]::Sin([Math]::PI * $x3) } else { 0 })

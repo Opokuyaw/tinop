@@ -35,6 +35,7 @@ $script:Defaults = [ordered]@{
     EndOfDayOn        = $true
     EndOfDayHours     = 8
     HotKeysOn         = $true
+    ReducedMotion     = 'auto'   # 'auto' follows Windows' animation setting; 'on' or 'off' once you choose
     CalendarOn        = $false
     CalendarUrl       = ''
     CalendarLead      = 10
@@ -141,6 +142,18 @@ function Read-Settings {
 function Save-Settings {
     try { $script:S | ConvertTo-Json -Depth 4 | Set-Content -Path $SettingsPath -Encoding UTF8 } catch { Write-Log "settings write: $_" }
 }
+
+# Less motion: no drifting lights, particles, hopping, confetti or moving figure, and windows appear without sliding.
+$script:MotionAt = [DateTime]::MinValue; $script:WindowsAnimOff = $false; $script:FakeAnimOff = $false
+function Test-WindowsAnimOff {
+    if ($script:Headless) { return [bool]$script:FakeAnimOff }
+    if (([DateTime]::UtcNow - $script:MotionAt).TotalSeconds -ge 30) { $script:MotionAt = [DateTime]::UtcNow; $script:WindowsAnimOff = -not [SubNative]::AnimationsOn() }
+    $script:WindowsAnimOff
+}
+function Test-ReducedMotion {
+    switch ([string]$script:S.ReducedMotion) { 'on' { return $true } 'off' { return $false } default { return (Test-WindowsAnimOff) } }
+}
+function Get-SlidePx { if (Test-ReducedMotion) { 0 } else { Px 40 } }
 
 # ---------------------------------------------------------------- stats
 function Read-Stats {
