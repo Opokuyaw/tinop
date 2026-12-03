@@ -19,7 +19,12 @@ Assert ($script:SatSeconds -eq 0 -and $script:SnoozesUsed -eq 0) 'being away res
 $script:FakeIdle = 0
 
 Step-Tick 61;  Assert ($script:Phase -eq 'Break') 'break starts when time is up'
-Step-Tick 5;   Assert ($script:BreakLeft -eq 60) 'break timer paused while typing'
+Step-Tick 5;   Assert ($script:BreakLeft -eq 60) 'break timer paused while typing in another app'
+$script:FakeOwnFg = $true; Step-Tick 5; Assert ($script:BreakLeft -eq 55) 'typing on the break screen itself does not pause it'
+$script:FakeOwnFg = $false; $script:BreakLeft = 60
+Assert (-not (Invoke-BreakKey 'Q') -and (Get-BreakKeysHint) -like 'Keyboard: S to snooze, K to skip*') 'the break screen says its keys'
+Invoke-BreakKey 'W' | Out-Null; Invoke-BreakKey 'W' | Out-Null; Assert ((Get-TodayStats).Water -eq 1) 'W counts one glass of water, once per break'
+(Get-TodayStats).Water = 0
 $script:FakeIdle = 10
 Step-Tick 30;  Assert ([Math]::Abs($script:BreakLeft - 30) -lt 1) 'break timer runs while away'
 $script:FakeIdle = 0

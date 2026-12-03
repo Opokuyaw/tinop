@@ -228,15 +228,16 @@ $script:BreakXaml = @'
       <Setter Property="Padding" Value="22,11"/>
       <Setter Property="Margin" Value="6"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Padding="{TemplateBinding Padding}" BorderThickness="2" BorderBrush="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
             </Border>
             <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#F8DC3A"/></Trigger>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.82"/></Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="0.95" ScaleY="0.95"/></Setter.Value></Setter>
@@ -315,17 +316,18 @@ $script:BreakXaml = @'
         <Button x:Name="SnoozeBtn" Style="{StaticResource Btn}" Content="Snooze"/>
         <Button x:Name="SkipBtn" Style="{StaticResource Link}" Content="Skip this break"/>
       </StackPanel>
+      <StackPanel x:Name="Confirm" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
+        <TextBlock Text="Skip it? Your back and legs need these breaks." Foreground="#969CA8" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <Button x:Name="KeepBtn" Style="{StaticResource Btn}" Content="Keep going" Background="#34C759" Foreground="#12141A"/>
+        <Button x:Name="SkipYesBtn" Style="{StaticResource Link}" Content="Yes, skip"/>
+      </StackPanel>
+      <TextBlock x:Name="KeysHint" Foreground="#969CA8" FontSize="13" HorizontalAlignment="Center" Margin="0,4,0,0"/>
       <Border x:Name="TipBox" Margin="0,22,0,0" HorizontalAlignment="Center" MaxWidth="720" CornerRadius="16" Padding="20,12" Background="#12FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1">
         <StackPanel>
           <TextBlock Text="HEALTH TIP" Foreground="__ACCENT__" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center"/>
           <TextBlock x:Name="Tip" Foreground="#C9CDD6" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
         </StackPanel>
       </Border>
-      <StackPanel x:Name="Confirm" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
-        <TextBlock Text="Skip it? Your back and legs need these breaks." Foreground="#969CA8" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0"/>
-        <Button x:Name="KeepBtn" Style="{StaticResource Btn}" Content="Keep going" Background="#ECEEF2" Foreground="__BG__"/>
-        <Button x:Name="SkipYesBtn" Style="{StaticResource Link}" Content="Skip"/>
-      </StackPanel>
     </StackPanel>
     <Canvas x:Name="Burst" IsHitTestVisible="False"/>
   </Grid>
@@ -344,8 +346,10 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     [BreakFx]::Still = Test-ReducedMotion
     foreach ($n in 'Root', 'Aurora', 'Motes', 'Burst', 'Content', 'Kicker', 'Title', 'Activity', 'Ring', 'Ticks', 'ArcGlow', 'Arc', 'HeadDot', 'Check',
                    'Clock', 'ClockS', 'Breath', 'GlowS', 'GlowRingS', 'Status', 'Buttons', 'Confirm', 'SnoozeBtn', 'SkipBtn', 'KeepBtn', 'SkipYesBtn', 'WaterBtn',
-                   'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipBox') { $ui[$n] = $win.FindName($n) }
+                   'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipBox', 'KeysHint') { $ui[$n] = $win.FindName($n) }
     $ui.Activity.Text = $activity.T
+    # for screen readers: the window says what the break is, and status changes are read out
+    try { [System.Windows.Automation.AutomationProperties]::SetName($win, 'Tinop break: ' + $activity.T); [System.Windows.Automation.AutomationProperties]::SetLiveSetting($ui.Status, 'Polite') } catch {}
     $ui.Tip.Text = Get-NextTip
     $ui.TipAt = Get-Date
 
@@ -369,16 +373,57 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     # water: count a glass (stands out when the activity is about water)
     if ($script:S.WaterOn) {
         if ($activity.Water) { $ui.WaterBtn.Background = [System.Windows.Media.SolidColorBrush]::new((ConvertTo-Wpf $accent)); $ui.WaterBtn.Foreground = [System.Windows.Media.SolidColorBrush]::new((ConvertTo-Wpf $C_Bg)) }
-        $ui.WaterBtn.Add_Click({ try { $n = Add-Water; foreach ($u in Get-BreakUIs) { $u.WaterBtn.Content = 'Water noted - ' + (Format-Glasses $n) + ' today'; $u.WaterBtn.IsEnabled = $false } } catch { Write-Log "water: $_" } })
+        $ui.WaterBtn.Add_Click({ Invoke-BreakWater })
     } else { $ui.WaterBtn.Visibility = 'Collapsed' }
     foreach ($b in $ui.SnoozeBtn, $ui.SkipBtn, $ui.KeepBtn, $ui.SkipYesBtn, $ui.WaterBtn) { $b.Add_PreviewMouseDown({ try { Play-Pop } catch {} }) }
     $ui.SnoozeBtn.Add_Click({ try { Invoke-Snooze } catch { Write-Log "break-snooze: $_" } })
-    $ui.SkipBtn.Add_Click({ foreach ($u in Get-BreakUIs) { $u.Buttons.Visibility = 'Collapsed'; $u.Confirm.Visibility = 'Visible' } })
-    $ui.KeepBtn.Add_Click({ foreach ($u in Get-BreakUIs) { $u.Confirm.Visibility = 'Collapsed'; $u.Buttons.Visibility = 'Visible' } })
+    $ui.SkipBtn.Add_Click({ Show-SkipConfirm })
+    $ui.KeepBtn.Add_Click({ Hide-SkipConfirm })
+    # the keyboard: Tab between the buttons, or one key each (no button has the focus at first, so a stray Enter does nothing)
+    $ui.KeysHint.Text = Get-BreakKeysHint
+    $win.Add_KeyDown({ param($s, $e) try { if (Invoke-BreakKey ([string]$e.Key)) { $e.Handled = $true } } catch { Write-Log "break-key: $_" } })
     $ui.SkipYesBtn.Add_Click({ try { Invoke-Skip } catch { Write-Log "break-skip: $_" } })
     $win.Add_Closing({ param($s, $e) if (-not $script:AllowBreakClose) { $e.Cancel = $true } })
     $ui
 }
+
+# The keys that work on the break screen, said under the buttons.
+function Get-BreakKeysHint([switch]$Confirm) {
+    if ($Confirm) { return 'Keyboard: Enter or K to keep going, Y to skip' }
+    $k = @('S to snooze', 'K to skip'); if ($script:S.WaterOn) { $k += 'W for water' }
+    'Keyboard: ' + ($k -join ', ')
+}
+function Show-SkipConfirm {
+    foreach ($u in Get-BreakUIs) { $u.Buttons.Visibility = 'Collapsed'; $u.Confirm.Visibility = 'Visible'; $u.KeysHint.Text = Get-BreakKeysHint -Confirm }
+    if ($script:BreakUI -and -not $script:Headless) { [void]$script:BreakUI.KeepBtn.Focus() }   # Enter keeps going
+}
+function Hide-SkipConfirm {
+    foreach ($u in Get-BreakUIs) { $u.Confirm.Visibility = 'Collapsed'; $u.Buttons.Visibility = 'Visible'; $u.KeysHint.Text = Get-BreakKeysHint }
+}
+function Invoke-BreakWater {
+    try {
+        if (-not $script:S.WaterOn -or $script:BreakWaterNoted) { return }
+        $script:BreakWaterNoted = $true
+        $n = Add-Water
+        foreach ($u in Get-BreakUIs) { $u.WaterBtn.Content = 'Water noted - ' + (Format-Glasses $n) + ' today'; $u.WaterBtn.IsEnabled = $false }
+    } catch { Write-Log "water: $_" }
+}
+# One key per button: S snooze, K skip (then Enter or K keeps going, Y skips), W water, Esc backs out. True if used.
+function Invoke-BreakKey([string]$key) {
+    if ($script:Phase -ne 'Break' -or $script:BreakDoneAt -or $script:BreakFadeOutAt) { return $false }
+    $ui = $script:BreakUI
+    if ($ui -and $ui.Confirm.Visibility -eq 'Visible') {
+        if ($key -in 'K', 'Escape') { Hide-SkipConfirm; return $true }
+        if ($key -eq 'Y') { Invoke-Skip; return $true }
+        return $false
+    }
+    if ($key -eq 'S') { if ($script:SnoozesUsed -lt [int]$script:S.MaxSnoozes) { Invoke-Snooze }; return $true }
+    if ($key -in 'K', 'Escape') { Show-SkipConfirm; return $true }
+    if ($key -eq 'W') { Invoke-BreakWater; return $true }
+    $false
+}
+# Is the window in front one of Tinop's own? Typing or clicking on the break screen itself doesn't pause its timer.
+function Test-OwnForeground { if ($script:Headless) { [bool]$script:FakeOwnFg } else { [SubNative]::ForegroundIsMine() } }
 
 # Moves the progress arc, its glowing head and the lit tick marks to a fraction 0..1.
 function Set-RingProgress([double]$v) {
@@ -442,6 +487,7 @@ function Start-Break {
     $script:BreakAccentB = Get-Random -InputObject @($script:Accents | Where-Object { $_ -ne $accent })
     $activity = Select-Activity -Long:$script:BreakIsLong   # a different part of the body from last time
     $script:BreakActivity = $activity
+    $script:BreakWaterNoted = $false
 
     $script:BreakForms = [System.Collections.ArrayList]::new()
     $script:BreakUI = $null
@@ -499,7 +545,7 @@ function Update-Break([double]$delta) {
         return
     }
     $away = $true
-    if ($script:S.AwayOnlyCountdown) { $away = (Get-IdleSeconds) -ge 2 }
+    if ($script:S.AwayOnlyCountdown) { $away = (Get-IdleSeconds) -ge 2 -or (Test-OwnForeground) }   # paused only while you work in another app
     if ($delta -gt 120) { $script:BreakLeft = 0 }            # PC slept during the break
     elseif ($delta -gt 0 -and $away) { $script:BreakLeft -= [Math]::Min($delta, 5) }
     if ($script:BreakLeft -le 0) { Complete-Break; return }
@@ -515,8 +561,11 @@ function Update-Break([double]$delta) {
     $ui.Clock.Text = $newText
     $dim = $(if ($away) { 1.0 } else { 0.4 })
     $ui.Clock.Opacity = $dim; $ui.Arc.Opacity = $dim; $ui.ArcGlow.Opacity = 0.4 * $dim
-    if ($away) { $ui.Status.Text = 'Good. Keep moving until the timer runs out.' }
-    else { $ui.Status.Text = 'Timer paused while you use the keyboard or mouse. Step away from the desk to keep it running.' }
+    $st = $(if ($away) { 'Good. Keep moving until the timer runs out.' } else { 'Timer paused while you work in another app. Step away from the desk to keep it running.' })
+    if ($ui.Status.Text -ne $st) {
+        $ui.Status.Text = $st
+        if ($ui -eq $script:BreakUI -and -not $script:Headless) { try { ([System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($ui.Status)).RaiseAutomationEvent([System.Windows.Automation.Peers.AutomationEvents]::LiveRegionChanged) } catch {} }
+    }
     $ui.SnoozeBtn.Content = Get-SnoozeText
     $ui.SnoozeBtn.IsEnabled = $script:SnoozesUsed -lt [int]$script:S.MaxSnoozes
     # a fresh health tip fades in every 14 seconds

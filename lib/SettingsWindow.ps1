@@ -370,7 +370,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $c.Snooze   = & $num 1 30 $script:S.SnoozeMinutes;      & $add 'Snooze length (minutes)' $c.Snooze
     $c.MaxSn    = & $num 0 5 $script:S.MaxSnoozes;          & $add 'Snoozes allowed before each break' $c.MaxSn
     $c.Idle     = & $num 1 30 $script:S.IdleResetMinutes;   & $add 'Away from the PC this long counts as a break (minutes)' $c.Idle
-    $c.Away  = & $chk 'Break timer only counts down while I am away from the keyboard and mouse' ([bool]$script:S.AwayOnlyCountdown); & $add $c.Away $null
+    $c.Away  = & $chk 'Pause the break timer while I work in another app' ([bool]$script:S.AwayOnlyCountdown); & $add $c.Away $null
     $c.Busy  = & $chk 'Wait while I am on a call or using a full-screen app (presentations, games, videos)' ([bool]$script:S.HoldWhenBusy); & $add $c.Busy $null
     $c.AllScr = & $chk 'Show the full break screen on every monitor (off: the other monitors are just dimmed)' ([bool]$script:S.BreakAllScreens); & $add $c.AllScr $null
     $c.Natural = & $chk 'Start breaks at a natural pause - when I stop typing or switch apps - up to 3 minutes early' ([bool]$script:S.NaturalPause); & $add $c.Natural $null

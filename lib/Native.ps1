@@ -27,6 +27,42 @@ public static class SubNative {
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
     // Windows 11 rounded corners; silently does nothing on Windows 10.
     public static void RoundCorners(IntPtr hwnd) { try { int v = 2; DwmSetWindowAttribute(hwnd, 33, ref v, 4); } catch { } }
+    // A dark title bar for a dark window (DWMWA_USE_IMMERSIVE_DARK_MODE; 19 on early Windows 10 builds).
+    public static void DarkTitle(IntPtr hwnd) { try { int v = 1; if (DwmSetWindowAttribute(hwnd, 20, ref v, 4) != 0) DwmSetWindowAttribute(hwnd, 19, ref v, 4); } catch { } }
+    // Is the window you're using one of Tinop's own (the break screen, say)?
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    public static bool ForegroundIsMine() {
+        try { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid == (uint)System.Diagnostics.Process.GetCurrentProcess().Id; } catch { return false; }
+    }
+    // Does this key with these modifiers type a character on the current keyboard layout? On many European
+    // layouts AltGr is Ctrl+Alt, so Ctrl+Alt+S types a letter (Polish: s with an accent) and mustn't be a shortcut.
+    // mods: 1 Alt, 2 Ctrl, 4 Shift, 8 Win. Flag 4: don't disturb the keyboard's dead-key state.
+    [DllImport("user32.dll")] private static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, [Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder buf, int size, uint flags, IntPtr hkl);
+    [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(uint thread);
+    [DllImport("user32.dll")] private static extern uint MapVirtualKeyEx(uint code, uint type, IntPtr hkl);
+    public static string ComboTypes(uint mods, uint vk) {
+        try {
+            if ((mods & 8) != 0) return null;                                      // Windows-key shortcuts never type
+            byte[] st = new byte[256];
+            if ((mods & 2) != 0) { st[0x11] = 0x80; st[0xA2] = 0x80; }
+            if ((mods & 1) != 0) { st[0x12] = 0x80; st[0xA4] = 0x80; }
+            if ((mods & 4) != 0) { st[0x10] = 0x80; st[0xA0] = 0x80; }
+            IntPtr hkl = GetKeyboardLayout(0);
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(8);
+            int n = ToUnicodeEx(vk, MapVirtualKeyEx(vk, 0, hkl), st, sb, 8, 4, hkl);
+            if (n > 0) { string s = sb.ToString(0, n); if (s.Length > 0 && !char.IsControl(s[0])) return s; }
+        } catch { }
+        return null;
+    }
+    // Windows' Settings > Accessibility > Text size, as a factor (1.0 to 2.25).
+    public static double TextScale() {
+        try {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility")) {
+                if (k != null) { object v = k.GetValue("TextScaleFactor"); if (v is int && (int)v >= 100 && (int)v <= 225) return (int)v / 100.0; }
+            }
+        } catch { }
+        return 1.0;
+    }
     public static double IdleSeconds() {
         LASTINPUTINFO l = new LASTINPUTINFO();
         l.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
