@@ -3,8 +3,23 @@
 # Loaded by Tinop.ps1 (which lists the order); uses everything loaded before it.
 
 # ---------------------------------------------------------------- toast (small note in the corner)
+# Notes, the heads-up and Your week show on the screen you're using (the one with the mouse pointer).
+function Get-NoteArea {
+    if ($script:Headless) { return [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea }
+    [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).WorkingArea
+}
+# Long enough to read: at least the time asked for, and about a third of a second a word on top of a few seconds.
+function Get-ToastSeconds([string]$title, [string]$text, [int]$seconds) {
+    $words = @(("$title $text").Split(' ', [StringSplitOptions]::RemoveEmptyEntries)).Count
+    [int][Math]::Max($seconds, [Math]::Ceiling(4 + $words * 0.3))
+}
+# Tells a screen reader (Narrator, NVDA) about something that appeared without taking the focus.
+function Send-ScreenReaderNote($ctl, [string]$text) {
+    try { [void]$ctl.AccessibilityObject.RaiseAutomationNotification([System.Windows.Forms.Automation.AutomationNotificationKind]::Other, [System.Windows.Forms.Automation.AutomationNotificationProcessing]::ImportantMostRecent, $text) } catch {}
+}
 function Show-Toast([string]$title, [string]$text, [int]$seconds = 7) {
-    if ($script:Headless) { $script:LastToast = $title; return }
+    $seconds = Get-ToastSeconds $title $text $seconds
+    if ($script:Headless) { $script:LastToast = $title; $script:LastToastSeconds = $seconds; return }
     try {
         if ($script:ToastForm) { $script:ToastForm.Close(); $script:ToastForm.Dispose(); $script:ToastForm = $null }
         $f = [QuietForm]::new()
@@ -20,19 +35,21 @@ function Show-Toast([string]$title, [string]$text, [int]$seconds = 7) {
         $t.Controls.Add($logo, 0, 0); $t.SetRowSpan($logo, 2)
         $t.Controls.Add($tt, 1, 0); $t.Controls.Add($tx, 1, 1)
         $f.Controls.Add($t)
-        foreach ($ctl in @($f, $t, $tt, $tx, $logo)) { $ctl.add_Click({ $script:ToastHideAt = [DateTime]::UtcNow }) }
+        foreach ($ctl in @($f, $t, $tt, $tx, $logo)) { $ctl.add_Click({ $script:ToastHideAt = [DateTime]::UtcNow }) }   # click to dismiss; it stays while the pointer is on it
+        $f.AccessibleName = $title; $f.AccessibleDescription = $text
         $null = $f.Handle
         [SubNative]::RoundCorners($f.Handle)
         $f.PerformLayout()
-        $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        $wa = Get-NoteArea
         $bottom = $wa.Bottom - (Px 16)
-        if ($script:WarnForm -and $script:WarnForm.Visible) { $bottom = $script:WarnForm.Top - (Px 10) }
+        if ($script:WarnForm -and $script:WarnForm.Visible -and $wa.Contains($script:WarnForm.Left, $script:WarnFinalY)) { $bottom = $script:WarnFinalY - (Px 10) }
         $script:ToastFinalY = $bottom - $f.Height
         $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:ToastFinalY + (Get-SlidePx))
         $f.Show()
         $script:ToastForm = $f; $script:ToastLogo = $logo
         $script:ToastShownAt = [DateTime]::UtcNow
         $script:ToastHideAt = [DateTime]::UtcNow.AddSeconds($seconds)
+        Send-ScreenReaderNote $f "$title. $text"
         Start-Anim
     } catch { Write-Log "toast: $_"; Show-Balloon $title $text }
 }
@@ -49,7 +66,7 @@ function Format-Minutes([double]$m) {
 }
 function Format-WeekCompare([int]$now, [int]$before) {
     if ($before -eq 0 -and $now -eq 0) { return 'nothing yet this week' }
-    if ($before -eq 0) { return 'none the week before' }
+    if ($before -eq 0) { return 'up from 0 the week before' }
     $d = $now - $before
     if ($d -gt 0) { return "$d more than the week before" }
     if ($d -lt 0) { return "$(-$d) fewer than the week before" }
@@ -70,11 +87,12 @@ function Show-Week([switch]$NoShow) {
 
     # header: title on the left, a close button on the right (also what Escape presses)
     $hd = [System.Windows.Forms.TableLayoutPanel]::new(); $hd.ColumnCount = 2; $hd.AutoSize = $true; $hd.BackColor = $C_Panel
-    $hd.Width = $width; $hd.Margin = [System.Windows.Forms.Padding]::new(0)
+    $hd.Width = $width; $hd.MinimumSize = [System.Drawing.Size]::new($width, 0); $hd.Margin = [System.Windows.Forms.Padding]::new(0)   # full width, so the close button sits at the right
     [void]$hd.ColumnStyles.Add([System.Windows.Forms.ColumnStyle]::new('Percent', 100)); [void]$hd.ColumnStyles.Add([System.Windows.Forms.ColumnStyle]::new('AutoSize'))
     $title = New-Label 'Your week' (Fnt 15 'Bold') $C_Text; $title.Anchor = 'Left'; $title.TextAlign = 'MiddleLeft'
-    $x = New-FlatButton ([string][char]0x2715) $C_Panel $C_Muted 10   # ✕
-    $x.Padding = [System.Windows.Forms.Padding]::new((Px 8), (Px 2), (Px 8), (Px 2)); $x.Margin = [System.Windows.Forms.Padding]::new(0); $x.Anchor = 'Right'
+    $x = New-FlatButton ([string][char]0x2715) $C_Panel $C_Text 12   # ✕, big enough to hit
+    $x.Padding = [System.Windows.Forms.Padding]::new((Px 10), (Px 4), (Px 10), (Px 4)); $x.Margin = [System.Windows.Forms.Padding]::new(0); $x.Anchor = 'Right'
+    $x.AccessibleName = 'Close'
     $x.add_Click({ param($s, $e) $s.FindForm().Close() })
     $hd.Controls.Add($title, 0, 0); $hd.Controls.Add($x, 1, 0)
     $f.CancelButton = $x
@@ -101,7 +119,7 @@ function Show-Week([switch]$NoShow) {
         $p.Controls.Add($b); $p.Controls.Add($c); $p.Controls.Add($s)
         $p
     }
-    $movedSub = $(if ($w.MovedPartial) { 'minutes on breaks, counted from today on' } else { 'minutes on breaks this week' })
+    $movedSub = $(if ($w.MovedPartial) { 'on breaks, counted from today on' } else { 'on breaks this week' })
     $t1 = & $tile "$($w.Done)" 'Breaks done' (Format-WeekCompare $w.Done $w.PrevDone)
     $t2 = & $tile (Format-Minutes $w.Moved) 'Time moving' $movedSub
     $t3 = & $tile "$($w.Streak)" 'Day streak' $(if ($w.Streak -gt 0) { 'days in a row with a break' } else { 'take a break to start one' })
@@ -118,6 +136,7 @@ function Show-Week([switch]$NoShow) {
     $today.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, 0)
     $ring = [System.Windows.Forms.PictureBox]::new(); $ring.Size = [System.Drawing.Size]::new((Px 64), (Px 64)); $ring.BackColor = $C_Panel
     $ring.Margin = [System.Windows.Forms.Padding]::new(0, 0, (Px 14), 0); $ring.Tag = @($td.Done, $goal)
+    $ring.AccessibleName = 'Daily goal'; $ring.AccessibleDescription = '{0} of {1} breaks today' -f $td.Done, $goal; $ring.AccessibleRole = 'Graphic'
     $ring.add_Paint({ param($s, $e) try { Draw-GoalRing $e.Graphics $s.Width $s.Tag[0] $s.Tag[1] } catch { Write-Log "goal ring: $_" } })
     $lines = [System.Windows.Forms.TableLayoutPanel]::new(); $lines.ColumnCount = 1; $lines.AutoSize = $true; $lines.BackColor = $C_Panel; $lines.Margin = [System.Windows.Forms.Padding]::new(0)
     $tw = $width - (Px 80)
@@ -141,25 +160,33 @@ function Show-Week([switch]$NoShow) {
     $chart = [System.Windows.Forms.PictureBox]::new()     # (double-buffered, so hovering doesn't flicker)
     $chart.Size = [System.Drawing.Size]::new($width, (Px 140)); $chart.BackColor = $C_Panel; $chart.Margin = [System.Windows.Forms.Padding]::new(0)
     $chart.add_Paint({ param($s, $e) try { Draw-WeekChart $e.Graphics $s.Width $s.Height } catch { Write-Log "week chart: $_" } })
-    $script:WeekTip = [System.Windows.Forms.ToolTip]::new(); $script:WeekTip.InitialDelay = 0; $script:WeekTip.ReshowDelay = 0
+    # the same numbers as words, for screen readers
+    $chart.AccessibleName = 'Breaks done per day'; $chart.AccessibleRole = 'Chart'
+    $chart.AccessibleDescription = (@($w.Days | ForEach-Object { '{0} {1}' -f $_.Date.ToString('dddd'), $_.Done }) -join ', ')
     $script:WeekHover = -1
     $chart.add_MouseMove({
         param($s, $e)
         $i = [int][Math]::Floor($e.X / ($s.Width / 7)); if ($i -lt 0 -or $i -gt 6) { return }
-        if ($i -eq $script:WeekHover) { return }
-        $script:WeekHover = $i; $s.Invalidate()
-        $d = $script:WeekData.Days[$i]
-        $mv = $(if ($null -eq $d.Moved) { '' } else { ', {0} min moving' -f [int][Math]::Round($d.Moved) })
-        if ($d.Sat -ge 1) { $mv += ', {0} sitting' -f (Format-Duration $d.Sat) }
-        $txt = '{0}: {1} done, {2} skipped, {3} snoozed{4}' -f $d.Date.ToString('dddd d MMM'), $d.Done, $d.Skipped, $d.Snoozed, $mv
-        $script:WeekTip.Show($txt, $s, $e.X + (Px 12), $e.Y + (Px 16), 4000)
+        if ($i -ne $script:WeekHover) { Set-WeekDay $i }
     })
-    $chart.add_MouseLeave({ param($s, $e) $script:WeekHover = -1; $script:WeekTip.Hide($s); $s.Invalidate() })
+    $chart.add_MouseLeave({ param($s, $e) Set-WeekDay -1 })
     $t.Controls.Add($chart)
-    $water = $(if ($w.Water -gt 0) { '  -  Water {0}' -f $w.Water } else { '' })
-    $foot = New-Label ('Skipped {0}  -  Snoozed {1}{2}  -  hover a day for details' -f $w.Skipped, $w.Snoozed, $water) (Fnt 8.5) $C_Muted $width
-    $foot.Anchor = 'Left'; $foot.Margin = [System.Windows.Forms.Padding]::new((Px 1), (Px 4), 0, 0)
+    # under the chart: the week's other numbers, or the details of the day you point at (or pick with the arrow keys)
+    $script:WeekFootText = 'Skipped {0}  -  Snoozed {1}  -  point at a day, or press the arrow keys, for its details' -f $w.Skipped, $w.Snoozed
+    $foot = New-Label $script:WeekFootText (Fnt 8.5) $C_Muted $width
+    $foot.Anchor = 'Left'; $foot.TextAlign = 'TopLeft'; $foot.Margin = [System.Windows.Forms.Padding]::new((Px 1), (Px 4), 0, 0)
+    $foot.MinimumSize = [System.Drawing.Size]::new(0, [System.Windows.Forms.TextRenderer]::MeasureText("A`nA", $foot.Font).Height)   # room for two lines, so the window doesn't jump
     $t.Controls.Add($foot)
+    $script:WeekChart = $chart; $script:WeekFoot = $foot
+    $f.add_KeyDown({
+        param($s, $e)
+        $k = [string]$e.KeyCode
+        if ($k -in 'Left', 'Right') {
+            $i = $script:WeekHover
+            if ($i -lt 0) { $i = 6 } elseif ($k -eq 'Left') { $i = [Math]::Max(0, $i - 1) } else { $i = [Math]::Min(6, $i + 1) }
+            Set-WeekDay $i; $e.Handled = $true
+        }
+    })
 
     $row = [System.Windows.Forms.FlowLayoutPanel]::new(); $row.AutoSize = $true; $row.WrapContents = $false; $row.BackColor = $C_Panel
     $row.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, 0)
@@ -173,13 +200,29 @@ function Show-Week([switch]$NoShow) {
     $f.Controls.Add($t)
 
     $f.add_Deactivate({ param($s, $e) $s.Close() })        # click anywhere else and it goes away
-    $f.add_FormClosed({ $script:WeekClosedAt = [DateTime]::UtcNow; $script:WeekForm = $null; try { $script:WeekTip.Dispose() } catch {} })
+    $f.add_FormClosed({ $script:WeekClosedAt = [DateTime]::UtcNow; $script:WeekForm = $null })
     $script:WeekForm = $f
     if ($NoShow) { return }
     $null = $f.Handle; [SubNative]::RoundCorners($f.Handle); $f.PerformLayout()
-    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $wa = Get-NoteArea
     $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 12), $wa.Bottom - $f.Height - (Px 12))
     $f.Show(); $f.Activate()
+}
+# One day of the chart, as words.
+function Get-WeekDayText($d) {
+    $nb = [string][char]0xA0   # (a time like "2h 32" never splits over two lines)
+    $mv = $(if ($null -eq $d.Moved) { '' } else { ', {0}{1}min moving' -f [int][Math]::Round($d.Moved), $nb })
+    if ($d.Sat -ge 1) { $mv += ', {0} sitting' -f (Format-Duration $d.Sat).Replace(' ', $nb) }
+    $name = $(if ($d.Date.Date -eq (Get-Date).Date) { 'Today' } else { $d.Date.ToString('dddd d MMM') })
+    '{0}: {1} done, {2} skipped, {3} snoozed{4}' -f $name, $d.Done, $d.Skipped, $d.Snoozed, $mv
+}
+# Highlights a day (0-6, -1 for none) and shows its details under the chart.
+function Set-WeekDay([int]$i) {
+    $script:WeekHover = $i
+    if (-not $script:WeekFoot) { return }
+    $txt = $(if ($i -ge 0) { Get-WeekDayText $script:WeekData.Days[$i] } else { $script:WeekFootText })
+    if ($script:WeekFoot.Text -ne $txt) { $script:WeekFoot.Text = $txt; if ($i -ge 0) { Send-ScreenReaderNote $script:WeekFoot $txt } }
+    $script:WeekChart.Invalidate()
 }
 function Format-Duration([double]$m) { if ([Math]::Round($m) -lt 60) { '{0} min' -f [int][Math]::Round($m) } else { Format-Minutes $m } }
 # The daily-goal ring: a track, and an arc for the breaks done so far (green when the goal is reached).
@@ -255,7 +298,7 @@ function New-WarnForm {
 
     $script:WarnTitle = New-Label 'Stand-up in 1:00' (Fnt 16 'Bold') $script:Accents[0]
     $script:WarnTitle.Anchor = 'Left'
-    $script:WarnSub = New-Label 'Wrap up what you are doing. A short stand-up break is coming.' (Fnt 10.5) $C_Muted (Px 330)
+    $script:WarnSub = New-Label 'Wrap up what you are doing. A short break to stand and move is coming.' (Fnt 10.5) $C_Muted (Px 330)
     $script:WarnSub.Anchor = 'Left'; $script:WarnSub.TextAlign = 'MiddleLeft'
 
     $row = [System.Windows.Forms.FlowLayoutPanel]::new()
@@ -286,14 +329,18 @@ function New-WarnForm {
 
     $t.Controls.Add($script:WarnSub, 0, 1)
     $t.Controls.Add($script:WarnTip, 0, 2)
+    # the snooze shortcut, when there is one
+    $script:WarnKeys = New-Label ' ' (Fnt 9) $C_Muted (Px 330)
+    $script:WarnKeys.Anchor = 'Left'; $script:WarnKeys.TextAlign = 'MiddleLeft'; $script:WarnKeys.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), 0, 0)
     $t.Controls.Add($row, 0, 3)
-    $t.Controls.Add($track, 0, 4)
+    $t.Controls.Add($script:WarnKeys, 0, 4)
+    $t.Controls.Add($track, 0, 5)
     $f.Controls.Add($t)
     $script:WarnForm = $f
 }
 function Set-WarnPosition {
     $f = $script:WarnForm
-    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $wa = $(if ($script:WarnArea) { $script:WarnArea } else { Get-NoteArea })
     $script:WarnFinalY = $wa.Bottom - $f.Height - (Px 16)
     $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:WarnFinalY + (Get-SlidePx))
 }
@@ -304,8 +351,8 @@ function Show-Warning {
     $script:WarnIsLong = Test-LongBreakDue
     $script:WarnSub.Text = $(if ($script:WarnIsLong) {
         'You have been at it for a while. A longer break ({0} min) is coming - a good time for a walk or some water.' -f $script:S.LongBreakMinutes
-    } else { 'Wrap up what you are doing. A short stand-up break is coming.' })
-    if ($script:NaturalTaken -and -not $script:WarnIsLong) { $script:WarnSub.Text = 'Good moment to pause. A short stand-up break is coming.' }   # started at a natural pause
+    } else { 'Wrap up what you are doing. A short break to stand and move is coming.' })
+    if ($script:NaturalTaken -and -not $script:WarnIsLong) { $script:WarnSub.Text = 'Good moment to pause. A short break to stand and move is coming.' }   # started at a natural pause
     $pm = $script:PulledMeeting   # brought forward for a meeting? say so
     if ($pm -and $pm.Start -gt (Get-Date)) {
         $script:WarnSub.Text = 'Your {0} meeting ({1}) starts in {2} min - stand up now, before it.' -f $pm.Start.ToString('t'), $(if ($pm.Title.Length -gt 30) { $pm.Title.Substring(0, 29) + '...' } else { $pm.Title }), [int][Math]::Ceiling(($pm.Start - (Get-Date)).TotalMinutes)
@@ -316,9 +363,11 @@ function Show-Warning {
     $null = $script:WarnForm.Handle
     [SubNative]::RoundCorners($script:WarnForm.Handle)
     $script:WarnForm.PerformLayout()
+    $script:WarnArea = Get-NoteArea      # (stays on that screen until it closes)
     Set-WarnPosition
     $script:WarnForm.Show()
     Set-WarnPosition
+    Send-ScreenReaderNote $script:WarnForm ($script:WarnTitle.Text + '. ' + $script:WarnSub.Text + ' ' + $script:WarnKeys.Text)
     $script:WarnSlideStart = [DateTime]::UtcNow   # slides up into place
     Start-Anim
     Play-Soft
@@ -331,7 +380,11 @@ function Update-Warning {
     $script:WarnTitle.Text = $(if ($script:WarnIsLong) { 'Longer break in ' } else { 'Stand-up in ' }) + (Format-Clock $rem)
     $script:WarnSnooze.Text = Get-SnoozeText
     $script:WarnSnooze.Enabled = $script:SnoozesUsed -lt [int]$script:S.MaxSnoozes
+    $hk = Get-HotKeyText 2
+    $keys = $(if ($hk -and $script:WarnSnooze.Enabled) { "$hk snoozes from any app" } else { '' })
+    if ($script:WarnKeys.Text.Trim() -ne $keys) { $script:WarnKeys.Text = $(if ($keys) { $keys } else { ' ' }); $script:WarnKeys.Visible = [bool]$keys }
 }
 function Hide-Warning {
     if ($script:WarnForm -and $script:WarnForm.Visible) { $script:WarnForm.Hide() }
+    $script:WarnArea = $null
 }

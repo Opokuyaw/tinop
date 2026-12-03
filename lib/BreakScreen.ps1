@@ -685,6 +685,7 @@ function Invoke-Anim {
             if ($k -ge 1) { $f.Close(); $f.Dispose(); $script:ToastForm = $null }
             else { $f.Top = [int]($script:ToastFinalY + (Get-EaseOut $k) * (Get-SlidePx)) }
         } else {
+            if (($script:ToastHideAt - $now).TotalSeconds -lt 2 -and $f.Bounds.Contains([System.Windows.Forms.Cursor]::Position)) { $script:ToastHideAt = $now.AddSeconds(2) }   # still being read
             $k = ($now - $script:ToastShownAt).TotalMilliseconds / 340
             if ($k -le 1.05) { $f.Top = [int]($script:ToastFinalY + (1 - (Get-EaseOut $k)) * (Get-SlidePx)) }
             # the toast's logo gives one hop as it arrives

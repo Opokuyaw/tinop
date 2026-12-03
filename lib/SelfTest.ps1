@@ -51,7 +51,7 @@ Assert ($wk.Moved -eq 9.5 -and $wk.MovedPartial) 'minutes moving only adds days 
 Assert ($wk.Best.Done -eq 6 -and $wk.Best.Date -eq $td.AddDays(-1)) 'best day'
 Assert ($wk.Streak -eq 2) 'streak (stops at the day with no breaks)'
 Assert ((Format-WeekCompare 13 5) -eq '8 more than the week before' -and (Format-WeekCompare 2 5) -eq '3 fewer than the week before' -and
-    (Format-WeekCompare 3 0) -eq 'none the week before' -and (Format-WeekCompare 4 4) -eq 'same as the week before') 'comparing with the week before'
+    (Format-WeekCompare 3 0) -eq 'up from 0 the week before' -and (Format-WeekCompare 4 4) -eq 'same as the week before') 'comparing with the week before'
 Assert ((Format-Minutes 9.5) -eq '10' -and (Format-Minutes 75) -eq '1h 15') 'minutes are shown simply'
 Add-MovedMinutes 2; Assert ($script:Stats[$td.AddDays(-0).ToString('yyyy-MM-dd')].Moved -eq 11.5) 'adding minutes to today'
 $script:Stats[$td.ToString('yyyy-MM-dd')].Moved = $null; Add-MovedMinutes 3
@@ -68,6 +68,9 @@ $back = Read-Stats
 Assert ($null -eq $back[$td.ToString('yyyy-MM-dd')].Moved -and $back[$td.AddDays(-2).ToString('yyyy-MM-dd')].Moved -eq 0) 'a wrongly saved 0 is repaired; a real 0 stays'
 Show-Week -NoShow
 Assert ($script:WeekForm -and $script:WeekData.Done -eq 13) 'the Your week window builds'
+Set-WeekDay 6; Assert ($script:WeekFoot.Text -like 'Today: * done, * skipped*') 'a day of the chart can be picked, and its details are shown in words'
+Set-WeekDay -1; Assert ($script:WeekFoot.Text -like 'Skipped *arrow keys*') 'and put back'
+Assert ((Get-ToastSeconds 'Hi' 'Short.' 7) -eq 7 -and (Get-ToastSeconds 'Health tip' (('word ' * 40).Trim()) 7) -ge 16) 'longer notes stay longer'
 $bmp = [System.Drawing.Bitmap]::new(380, 140); $gr = [System.Drawing.Graphics]::FromImage($bmp); Draw-WeekChart $gr 380 140; $gr.Dispose(); $bmp.Dispose()
 $script:WeekForm.Dispose(); $script:WeekForm = $null
 $script:Stats = @{}; $wk = Get-WeekSummary
