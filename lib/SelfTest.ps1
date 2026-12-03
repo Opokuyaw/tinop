@@ -623,6 +623,9 @@ Assert (-not (Test-UpdatesSetUp) -or $UpdateRepo -match '/') 'the update check i
 
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow
+Assert ((Fnt 8).Size -ge 9 -and (Fnt 12).Size -eq 12) 'no text smaller than 9 pt'
+$script:FakeDarkMenu = $true; Update-MenuLook; Assert ([System.Windows.Forms.ToolStripManager]::Renderer -is [DarkMenuRenderer]) 'Windows in dark mode: a dark tray menu'
+$script:FakeDarkMenu = $false; Update-MenuLook; Assert ([System.Windows.Forms.ToolStripManager]::Renderer -isnot [DarkMenuRenderer]) 'light mode: Windows'' own menu'
 Assert ($script:SetCtl.Tabs.TabCount -eq 4 -and $script:SetCtl.Tabs.Names[3] -eq 'Sounds & music' -and $script:SetCtl.Start -is [System.Windows.Forms.ComboBox] -and $script:SetCtl.Start.Items.Count -ge 96) 'Settings has its four pages, and times are picked from a list'
 Assert ($script:SetCtl.LongEvery.AccessibleName -and $script:SetCtl.Interval.AccessibleName -eq 'Remind me to stand every' -and $script:SetCtl.CalUrl.AccessibleName) 'Settings fields have names for screen readers'
 Assert ((Get-HoursProblem $true '09:00' '09:00') -like '*same*' -and -not (Get-HoursProblem $true '22:00' '02:00') -and -not (Get-HoursProblem $false '' '')) 'active hours: the same time twice is refused, overnight is fine'

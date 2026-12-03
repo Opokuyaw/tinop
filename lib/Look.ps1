@@ -53,7 +53,10 @@ $script:FontSemi = Select-Font @('Poppins SemiBold', 'Segoe UI Variable Display 
 # the break screen (WPF) reads fonts straight from a folder: "file:///…/fonts/#Poppins"
 $script:FontWpf = $(if ($script:FontFamilies.ContainsKey('Poppins')) { [Uri]::new($script:FontDir.TrimEnd('\') + '\').AbsoluteUri + '#Poppins' }
     elseif ($script:FontNames -contains 'Poppins') { 'Poppins' } else { 'Segoe UI' })
+# Windows' Settings > Accessibility > Text size makes Tinop's text bigger too.
+$script:TextScale = $(if ($SmokeTest) { 1.0 } else { [Math]::Max(1.0, [SubNative]::TextScale()) })
 function Fnt([double]$size, [string]$style = 'Regular') {
+    $size = [Math]::Max(9.0, $size) * $script:TextScale     # (nothing smaller than 9 pt)
     # Bold text uses the SemiBold cut, which looks softer than full bold.
     $name = $script:FontBody; $st = [System.Drawing.FontStyle]$style
     if ($style -eq 'Bold') { $name = $script:FontSemi; $st = [System.Drawing.FontStyle]::Regular }

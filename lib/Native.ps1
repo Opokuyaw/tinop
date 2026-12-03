@@ -147,6 +147,43 @@ public class HotKeys : NativeWindow, IDisposable {
     }
     public void Dispose() { Clear(); DestroyHandle(); }
 }
+// The tray menu in Tinop's dark colours, used when Windows itself is in dark mode.
+public class DarkMenuColors : ProfessionalColorTable {
+    static readonly Color Bg = Color.FromArgb(32, 35, 43), Hi = Color.FromArgb(56, 60, 72), Line = Color.FromArgb(64, 68, 80);
+    public override Color ToolStripDropDownBackground { get { return Bg; } }
+    public override Color ImageMarginGradientBegin { get { return Bg; } }
+    public override Color ImageMarginGradientMiddle { get { return Bg; } }
+    public override Color ImageMarginGradientEnd { get { return Bg; } }
+    public override Color MenuBorder { get { return Line; } }
+    public override Color MenuItemBorder { get { return Hi; } }
+    public override Color MenuItemSelected { get { return Hi; } }
+    public override Color MenuItemSelectedGradientBegin { get { return Hi; } }
+    public override Color MenuItemSelectedGradientEnd { get { return Hi; } }
+    public override Color MenuItemPressedGradientBegin { get { return Hi; } }
+    public override Color MenuItemPressedGradientEnd { get { return Hi; } }
+    public override Color SeparatorDark { get { return Line; } }
+    public override Color SeparatorLight { get { return Bg; } }
+    public override Color CheckBackground { get { return Hi; } }
+    public override Color CheckSelectedBackground { get { return Hi; } }
+    public override Color CheckPressedBackground { get { return Hi; } }
+}
+public class DarkMenuRenderer : ToolStripProfessionalRenderer {
+    static readonly Color Text = Color.FromArgb(236, 238, 242), Muted = Color.FromArgb(150, 156, 168);   // muted: 6:1 on the menu
+    public DarkMenuRenderer() : base(new DarkMenuColors()) { RoundedEdges = false; }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = e.Item.Enabled ? Text : Muted; base.OnRenderItemText(e); }
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = Text; base.OnRenderArrow(e); }
+}
+// Is Windows in dark mode (Settings > Personalisation > Colours > "Choose your mode")?
+public static class WinTheme {
+    public static bool AppsDark() {
+        try {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) {
+                if (k != null) { object v = k.GetValue("SystemUsesLightTheme"); if (v is int) return (int)v == 0; }
+            }
+        } catch { }
+        return false;
+    }
+}
 // The Tinop logo: a T drawn as an arrow - a thick chevron head with the stem following into its notch.
 public static class Mark {
     static GraphicsPath RoundRect(float x, float y, float w, float h, float r) {

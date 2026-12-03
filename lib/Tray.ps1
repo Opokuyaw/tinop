@@ -58,7 +58,17 @@ function Update-MusicMenu {
     $script:MiPauseSong.Text = $(if (Test-FolderMusicPlaying) { 'Pause music' } else { 'Play music' })
 }
 
+# The menu follows Windows: dark in dark mode, Windows' own look in light mode and with high contrast.
+$script:MenuDark = $null
+function Update-MenuLook {
+    $dark = $(if ($script:Headless) { [bool]$script:FakeDarkMenu } else { [WinTheme]::AppsDark() -and -not [System.Windows.Forms.SystemInformation]::HighContrast })
+    if ($dark -eq $script:MenuDark) { return }
+    $script:MenuDark = $dark
+    [System.Windows.Forms.ToolStripManager]::Renderer = $(if ($dark) { [DarkMenuRenderer]::new() } else { [System.Windows.Forms.ToolStripProfessionalRenderer]::new() })
+    if ($dark) { [System.Windows.Forms.ToolStripManager]::VisualStylesEnabled = $true }
+}
 function Build-Tray {
+    Update-MenuLook
     $script:IconGreen  = New-MarkIcon $LogoGreen
     $script:IconOrange = New-MarkIcon $LogoOrange
     $script:IconGrey   = New-MarkIcon $LogoGrey
@@ -167,7 +177,7 @@ function Build-Tray {
     [void]$m.Items.Add($miCheck)
     [void]$m.Items.Add([System.Windows.Forms.ToolStripSeparator]::new())
     [void]$m.Items.Add($miExit)
-    $m.add_Opening({ try { Update-Tray -Menu } catch {} })
+    $m.add_Opening({ try { Update-MenuLook; Update-Tray -Menu } catch {} })
     $script:Tray.ContextMenuStrip = $m
     $script:Tray.add_MouseClick({
         param($s, $e)

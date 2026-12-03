@@ -113,20 +113,6 @@ function Reset-Cycle {
     $script:SnoozesUsed = 0
     $script:TipShown = $false
     $script:HeldFor = ''
-    # eyes: every 20 minutes (or as set), 20 seconds looking far away - not near a stand-up break, not when busy
-    if ($script:S.EyeBreaksOn) {
-        $script:EyeSat += [Math]::Min($delta, 5)
-        if ($script:EyeEndAt -and (Get-Date) -ge $script:EyeEndAt) { $script:EyeEndAt = $null; Play-Soft }   # 20 seconds up: a soft sound, back to it
-        if ($script:EyeSat -ge [double]$script:S.EyeMinutes * 60 -and $script:Phase -eq 'Sitting' -and $rem -gt [double]$script:S.WarnSeconds + 120) {
-            $script:EyeSat = 0.0
-            if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting) -and -not (Test-QuietNow)) {
-                Add-Stat 'Eye'
-                Show-Toast 'Rest your eyes' 'Look at something far away - about 6 metres (20 feet) - for 20 seconds. I''ll chime when it''s time.' 20
-                Play-Soft
-                $script:EyeEndAt = (Get-Date).AddSeconds(20)
-            }
-        }
-    }
     $script:PulledMeeting = $null
     $script:NaturalTaken = $false; $script:LastFg = $null
     $script:EyeSat = 0.0                                              # a stand-up break rests your eyes too
@@ -411,7 +397,8 @@ function Show-PauseDialog {
         })
         $quick.Controls.Add($b)
     }
-    $info = [System.Windows.Forms.Label]::new(); $info.AutoSize = $true; $info.ForeColor = Rgb 90 96 108
+    $info = [System.Windows.Forms.Label]::new(); $info.AutoSize = $true
+    $info.ForeColor = $(if ([System.Windows.Forms.SystemInformation]::HighContrast) { [System.Drawing.SystemColors]::ControlText } else { Rgb 90 96 108 })   # 5.6:1 on the light dialog
     $info.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), 0, 0)
 
     $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.FlowDirection = 'RightToLeft'; $btns.Dock = 'Fill'
