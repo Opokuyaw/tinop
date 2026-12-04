@@ -183,8 +183,22 @@ Assert ($script:MusicRequests.Count -eq 1) 'a new day starts fresh'
 Set-UserPausedMusic $true; Request-FocusMusic 'manual'
 Assert (-not (Test-UserPausedMusic) -and $script:MusicRequests.Count -eq 2) 'Play now always plays, and clears your pause'
 Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true } }; Set-UserPausedMusic $false
-$script:MediaActAt = [DateTime]::UtcNow; Update-MusicPauseState @{ yt = @{ St = 'Paused'; Music = $true } }
+Set-MediaActed 'pause'; Update-MusicPauseState @{ yt = @{ St = 'Paused'; Music = $true } }
 Assert (-not (Test-UserPausedMusic)) "a pause Tinop made itself isn't taken for yours"
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true } }; Set-MediaActed 'play'
+Update-MusicPauseState @{ yt = @{ St = 'Paused'; Music = $true } }
+Assert (Test-UserPausedMusic) 'pausing the music Tinop just started after a break is your pause'
+Set-UserPausedMusic $false; $script:MediaActAt = [DateTime]::MinValue
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true }; chrome = @{ St = 'Playing'; Music = $false } }
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true }; chrome = @{ St = 'Paused'; Music = $false } }
+Assert (-not (Test-UserPausedMusic)) 'pausing a video in the browser still is not pausing your music'
+$script:FocusMusicIds['chrome'] = $true
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true }; chrome = @{ St = 'Playing'; Music = $false } }
+Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true }; chrome = @{ St = 'Paused'; Music = $false } }
+Assert (Test-UserPausedMusic) 'the player focus music started counts as your music when you pause it, even if Windows calls it a video'
+$script:MusicRequests.Clear(); Request-FocusMusic 'break'
+Assert ($script:MusicRequests.Count -eq 0) 'so your paused music stays paused after the break'
+$script:FocusMusicIds = @{}; Set-UserPausedMusic $false; $script:MediaSeen = @{}
 $script:MediaActAt = [DateTime]::MinValue; Update-MusicPauseState @{ yt = @{ St = 'Playing'; Music = $true } }; $script:PausedMedia = @('yt')
 Update-MusicPauseState @{ yt = @{ St = 'Paused'; Music = $true } }
 Assert (-not (Test-UserPausedMusic)) "music a break paused isn't taken for your pause"

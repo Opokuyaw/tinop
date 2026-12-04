@@ -26,10 +26,12 @@ function Get-MediaManager {
     }
     $script:MediaMgr
 }
-# When Tinop itself last pressed play or pause, so a change it caused is never taken for something you did.
+# When Tinop itself last pressed play or pause (and which), so a change it caused is never taken for something you
+# did. Only the same kind counts: a pause just after Tinop pressed play is yours.
 $script:MediaActAt = [DateTime]::MinValue
-function Set-MediaActed { $script:MediaActAt = [DateTime]::UtcNow }
-function Wait-MediaOp($op) { Set-MediaActed; $t = $script:AsTaskBool.Invoke($null, @($op)); [void]$t.Wait(2000) }
+$script:MediaActKind = ''
+function Set-MediaActed([string]$kind = 'play') { $script:MediaActAt = [DateTime]::UtcNow; $script:MediaActKind = $kind }
+function Wait-MediaOp($op, [string]$kind = 'play') { Set-MediaActed $kind; $t = $script:AsTaskBool.Invoke($null, @($op)); [void]$t.Wait(2000) }
 
 # ---- music or video? Music keeps playing through a break; videos pause.
 # Windows doesn't always say which a player is (browsers often call everything "music"), so Tinop goes by the player:
@@ -71,7 +73,7 @@ function Suspend-Media {
     if ($script:Headless -or -not $script:S.PauseMedia) { return }
     $music = [bool]$script:S.PauseMusicToo          # off: your music keeps playing through the break
     # Tinop's own music (a folder you chose) is paused directly
-    if ($music -and (Test-FolderMusicPlaying)) { try { Set-MediaActed; $script:FolderPlayer.Player.Pause(); $script:FolderPaused = $true } catch {} }
+    if ($music -and (Test-FolderMusicPlaying)) { try { Set-MediaActed 'pause'; $script:FolderPlayer.Player.Pause(); $script:FolderPaused = $true } catch {} }
     if (-not $script:MediaReady) { return }
     try {
         $mgr = Get-MediaManager
@@ -81,7 +83,7 @@ function Suspend-Media {
             if ($id -eq $script:OwnMediaId) { continue }                                     # Tinop's own player: handled above
             if ([string]$s.GetPlaybackInfo().PlaybackStatus -ne 'Playing') { continue }
             if (-not $music -and (Test-MusicPlayer $s)) { continue }                          # music keeps playing
-            Wait-MediaOp $s.TryPauseAsync()
+            Wait-MediaOp $s.TryPauseAsync() 'pause'
             $script:PausedMedia += $id
         }
     } catch { Write-Log "pause media: $_" }
@@ -112,16 +114,22 @@ function Test-UserPausedMusic { $script:UserPausedMusic -and $script:UserPausedO
 function Set-UserPausedMusic([bool]$paused) { $script:UserPausedMusic = $paused; $script:UserPausedOn = $(if ($paused) { (Get-Date).Date } else { $null }) }
 # $current: player id -> @{ St = playback status; Music = $true/$false, or Session = the player (checked only when
 # its status changes, since telling music from video can mean asking the player for its album) }
-function Test-EntryIsMusic($e) { if ($e.ContainsKey('Music')) { [bool]$e.Music } else { Test-MusicPlayer $e.Session } }
+# A player focus music pressed play on counts as your music, even when Windows can't tell it is music (a YouTube
+# Music song with no album, say): otherwise your pause there goes unnoticed and the next break starts it again.
+$script:FocusMusicIds = @{}
+function Test-EntryIsMusic($e, [string]$id = '') {
+    if ($id -and $script:FocusMusicIds.ContainsKey($id)) { return $true }
+    if ($e.ContainsKey('Music')) { [bool]$e.Music } else { Test-MusicPlayer $e.Session }
+}
 function Update-MusicPauseState([hashtable]$current) {
-    $byTinop = ([DateTime]::UtcNow - $script:MediaActAt).TotalSeconds -lt 6
+    $byTinop = ([DateTime]::UtcNow - $script:MediaActAt).TotalSeconds -lt 6 -and $script:MediaActKind -eq 'pause'
     foreach ($id in $current.Keys) {
         $st = [string]$current[$id].St; $was = [string]$script:MediaSeen[$id]
         if ($st -eq $was) { continue }
         if ($st -eq 'Playing') {
-            if (Test-EntryIsMusic $current[$id]) { Set-UserPausedMusic $false }              # music is playing again
+            if (Test-EntryIsMusic $current[$id] $id) { Set-UserPausedMusic $false }          # music is playing again
         } elseif ($was -eq 'Playing' -and $st -eq 'Paused' -and -not $byTinop -and $script:PausedMedia -notcontains $id) {
-            if (Test-EntryIsMusic $current[$id]) { Set-UserPausedMusic $true }               # you paused it
+            if (Test-EntryIsMusic $current[$id] $id) { Set-UserPausedMusic $true }           # you paused it
         }
     }
     $script:MediaSeen = @{}
@@ -313,7 +321,7 @@ function Get-FolderSongName {
 }
 function Stop-FolderMusic {
     if (-not $script:FolderPlayer) { return }
-    try { Set-MediaActed; $script:FolderPlayer.Player.Pause(); $script:FolderPlayer.Player.Dispose() } catch {}
+    try { Set-MediaActed 'pause'; $script:FolderPlayer.Player.Pause(); $script:FolderPlayer.Player.Dispose() } catch {}
     $script:FolderPlayer = $null; $script:FolderPaused = $false
 }
 # why: 'start' (you started work), 'break' (a break ended), 'manual' (tray menu) or 'try' (Settings button)
@@ -395,7 +403,7 @@ function Step-FocusMusic {
             $pick = $paused | Where-Object { & $isMine $_ } | Select-Object -First 1
             if (-not $pick -and $m.Why -ne 'try' -and (Test-OpenedToday $m.Target) -and $mgr) { $pick = $mgr.GetCurrentSession() }
         }
-        if ($pick) { $m.Presses++; Wait-MediaOp $pick.TryPlayAsync(); return }   # the next step checks it really plays
+        if ($pick) { $m.Presses++; $script:FocusMusicIds[[string]$pick.SourceAppUserModelId] = $true; Wait-MediaOp $pick.TryPlayAsync(); return }   # the next step checks it really plays
         $launch = Resolve-MusicTarget $m.Target
         if (-not $launch) { & $done; return }
         $m.Before = @($sessions | ForEach-Object { [string]$_.SourceAppUserModelId })
@@ -411,7 +419,7 @@ function Step-FocusMusic {
     $pick = $paused | Where-Object { $m.Before -notcontains [string]$_.SourceAppUserModelId -or (& $isMine $_) } | Select-Object -First 1
     # (Spotify starts a ':play' link by itself, so give it longer before pressing play for it)
     $wait = $(if ($kw -eq 'spotify') { 6 } else { 3 })
-    if ($pick -and $m.Tries -ge $wait) { $m.Presses++; Wait-MediaOp $pick.TryPlayAsync() }
+    if ($pick -and $m.Tries -ge $wait) { $m.Presses++; $script:FocusMusicIds[[string]$pick.SourceAppUserModelId] = $true; Wait-MediaOp $pick.TryPlayAsync() }
 }
 # Which of the three choices in the Focus music window a saved setting is: 'local', 'link' or 'last'.
 function Get-MusicKind([string]$target) {
