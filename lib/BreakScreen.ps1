@@ -322,10 +322,12 @@ $script:BreakXaml = @'
         <Button x:Name="SkipYesBtn" Style="{StaticResource Link}" Content="Yes, skip"/>
       </StackPanel>
       <TextBlock x:Name="KeysHint" Foreground="#969CA8" FontSize="13" HorizontalAlignment="Center" Margin="0,4,0,0"/>
-      <Border x:Name="TipBox" Margin="0,22,0,0" HorizontalAlignment="Center" MaxWidth="720" CornerRadius="16" Padding="20,12" Background="#12FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1">
+      <Border x:Name="TipBox" Margin="0,22,0,0" HorizontalAlignment="Center" Width="720" CornerRadius="16" Padding="20,12" Background="#12FFFFFF" BorderBrush="#1FFFFFFF" BorderThickness="1">
         <StackPanel>
           <TextBlock Text="HEALTH TIP" Foreground="__ACCENT__" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center"/>
-          <TextBlock x:Name="Tip" Foreground="#C9CDD6" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
+          <Grid x:Name="TipRoom" Margin="0,5,0,0">
+            <TextBlock x:Name="Tip" Foreground="#C9CDD6" FontSize="16" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
         </StackPanel>
       </Border>
     </StackPanel>
@@ -334,6 +336,23 @@ $script:BreakXaml = @'
 </Window>
 '@
 
+# How tall a line of text set like $like (its font and size) is when wrapped at $width.
+function Measure-WrappedText($like, $family, [string]$text, [double]$width) {
+    $t = [System.Windows.Controls.TextBlock]::new()
+    $t.Text = $text; $t.FontFamily = $family; $t.FontSize = $like.FontSize; $t.FontWeight = $like.FontWeight; $t.TextWrapping = 'Wrap'
+    $t.Measure([System.Windows.Size]::new($width, [double]::PositiveInfinity))
+    $t.DesiredSize.Height
+}
+# Everything on the break screen is one centred column, so a line that grows or shrinks (a longer health tip every
+# 14 seconds, the status line when you touch the mouse) would shift the whole screen. Each one keeps room for its
+# longest text instead.
+function Set-SteadyText($ui) {
+    $fam = $ui.Win.FontFamily
+    $tipW = $ui.TipBox.Width - $ui.TipBox.Padding.Left - $ui.TipBox.Padding.Right - $ui.TipBox.BorderThickness.Left - $ui.TipBox.BorderThickness.Right
+    $ui.TipRoom.MinHeight = ($script:Tips | ForEach-Object { Measure-WrappedText $ui.Tip $fam $_ $tipW } | Measure-Object -Maximum).Maximum
+    $ui.Status.MinHeight = ($script:BreakStatusLines | ForEach-Object { Measure-WrappedText $ui.Status $fam $_ $ui.Status.MaxWidth } | Measure-Object -Maximum).Maximum
+}
+$script:BreakStatusLines = @('Good. Keep moving until the timer runs out.', 'Timer paused while you work in another app. Step away from the desk to keep it running.', 'Welcome back.')
 function New-BreakWindow($scr, $accent, $accent2, $activity) {
     $L1 = Mix-Color $accent ([System.Drawing.Color]::White) 0.12
     $L2 = Mix-Color $accent ([System.Drawing.Color]::Black) 0.35
@@ -346,12 +365,13 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     [BreakFx]::Still = Test-ReducedMotion
     foreach ($n in 'Root', 'Aurora', 'Motes', 'Burst', 'Content', 'Kicker', 'Title', 'Activity', 'Ring', 'Ticks', 'ArcGlow', 'Arc', 'HeadDot', 'Check',
                    'Clock', 'ClockS', 'Breath', 'GlowS', 'GlowRingS', 'Status', 'Buttons', 'Confirm', 'SnoozeBtn', 'SkipBtn', 'KeepBtn', 'SkipYesBtn', 'WaterBtn',
-                   'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipBox', 'KeysHint') { $ui[$n] = $win.FindName($n) }
+                   'LogoHeadT', 'LogoTailT', 'LogoDotT', 'Tip', 'TipRoom', 'TipBox', 'KeysHint') { $ui[$n] = $win.FindName($n) }
     $ui.Activity.Text = $activity.T
     # for screen readers: the window says what the break is, and status changes are read out
     try { [System.Windows.Automation.AutomationProperties]::SetName($win, 'Tinop break: ' + $activity.T); [System.Windows.Automation.AutomationProperties]::SetLiveSetting($ui.Status, 'Polite') } catch {}
     $ui.Tip.Text = Get-NextTip
     $ui.TipAt = Get-Date
+    try { Set-SteadyText $ui } catch { Write-Log "break text room: $_" }
 
     # size the window to the screen (WPF works in 96-dpi units)
     $scrW = $scr.Bounds.Width / $script:K; $scrH = $scr.Bounds.Height / $script:K
@@ -561,7 +581,7 @@ function Update-Break([double]$delta) {
     $ui.Clock.Text = $newText
     $dim = $(if ($away) { 1.0 } else { 0.4 })
     $ui.Clock.Opacity = $dim; $ui.Arc.Opacity = $dim; $ui.ArcGlow.Opacity = 0.4 * $dim
-    $st = $(if ($away) { 'Good. Keep moving until the timer runs out.' } else { 'Timer paused while you work in another app. Step away from the desk to keep it running.' })
+    $st = $script:BreakStatusLines[$(if ($away) { 0 } else { 1 })]
     if ($ui.Status.Text -ne $st) {
         $ui.Status.Text = $st
         if ($ui -eq $script:BreakUI -and -not $script:Headless) { try { ([System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($ui.Status)).RaiseAutomationEvent([System.Windows.Automation.Peers.AutomationEvents]::LiveRegionChanged) } catch {} }
@@ -585,7 +605,7 @@ function Complete-Break {
     foreach ($ui in Get-BreakUIs) {
         $ui.Title.Text = $(if ($script:BreakIsLong) { 'Well rested!' } else { 'Nice work!' })
         $ui.Activity.Text = 'That is {0} stand-up break{1} today. Next one in {2} min.' -f $today, $(if ($today -eq 1) { '' } else { 's' }), $script:S.IntervalMinutes
-        $ui.Status.Text = 'Welcome back.'
+        $ui.Status.Text = $script:BreakStatusLines[2]
         $ui.Buttons.Visibility = 'Collapsed'; $ui.Confirm.Visibility = 'Collapsed'
         $ui.Clock.Opacity = 1; $ui.Arc.Opacity = 1
         $script:RingTarget = 1.0
