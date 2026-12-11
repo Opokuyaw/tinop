@@ -245,7 +245,8 @@ Remove-MyRoutine 'Exam week'
 Assert ((Get-MyRoutines).Count -eq 0) 'delete your routine'
 
 # focus music: starts when you start work and after breaks, as you choose
-Assert (-not $script:S.FocusMusicOn -and $script:S.FocusMusicWhen -eq 'every') 'focus music is off by default'
+Assert (-not $script:Defaults.FocusMusicOn -and $script:Defaults.FocusMusicWhen -eq 'login') 'focus music is off by default, and plays only when the laptop starts'
+$script:S.FocusMusicWhen = 'every'
 $script:S.IntervalMinutes = 1; $script:S.WarnSeconds = 30; $script:S.BreakMinutes = 1; $script:S.LongBreakOn = $false
 $script:Phase = 'Sitting'; Reset-Cycle; $script:MusicRequests.Clear()
 $script:FakeIdle = 0; $script:MusicArmed = $true; Step-Tick
@@ -261,6 +262,20 @@ Start-Break; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step
 Assert ($script:MusicRequests.Count -eq 0) "'only when I start work' leaves breaks alone"
 $script:S.FocusMusicWhen = 'manual'; $script:FakeIdle = 9999; Step-Tick; $script:FakeIdle = 0; Step-Tick
 Assert ($script:MusicRequests.Count -eq 0) "'only when I ask' never starts by itself"
+# 'once, when my laptop starts'
+$script:S.FocusMusicWhen = 'login'; $script:LoginMusicDone = $false; $script:FakeWithWindows = $true; $script:MusicRequests.Clear()
+$script:FakeIdle = 0; $script:MusicArmed = $true; Step-Tick
+Assert ((@($script:MusicRequests) -join ',') -eq 'start') 'music plays when the laptop starts'
+$script:FakeIdle = 9999; Step-Tick; $script:FakeIdle = 0; Step-Tick
+Start-Break; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+$script:LastTick = [DateTime]::UtcNow.AddMinutes(-10); Invoke-Tick; $script:FakeIdle = 0; Step-Tick
+Assert ($script:MusicRequests.Count -eq 1) 'and never again by itself: not after you were away, a break, closing an app or sleep'
+Request-FocusMusic 'manual'; Assert ($script:MusicRequests.Count -eq 2) 'Play now still plays'
+$script:LoginMusicDone = $false; $script:FakeWithWindows = $false; $script:MusicRequests.Clear(); Request-FocusMusic 'start'
+Assert ($script:MusicRequests.Count -eq 0) 'Tinop restarted by hand (not with Windows) does not start music'
+$script:LoginMusicDone = $false; $script:FakeWithWindows = $true; $keepAt = $script:TinopStartedAt; $script:TinopStartedAt = (Get-Date).AddHours(-2)
+Request-FocusMusic 'start'; Assert ($script:MusicRequests.Count -eq 0) 'not hours after the laptop started (Tinop was off or outside your hours then)'
+$script:TinopStartedAt = $keepAt; $script:FakeWithWindows = $false
 $script:S.FocusMusic = 'D:\Some music'
 Request-FocusMusic 'manual'; Assert ($script:MusicRequests.Count -eq 1) 'Play now always works'
 Assert ($script:LastMusicTarget -eq 'D:\Some music') 'Tinop plays the music you chose (not just whatever played last)'

@@ -157,6 +157,7 @@ function Watch-Music {
 # a song, a playlist file, a music folder or a music app) and presses play once the player is ready.
 # With nothing chosen it carries on with whatever you played last. It never touches music that is already playing.
 $script:MusicWhen = [ordered]@{
+    login  = 'Once, when my laptop starts'
     every  = 'When I start work and after every break'
     start  = 'Only when I start work'
     manual = 'Only when I ask (tray menu: Focus music > Play now)'
@@ -169,6 +170,61 @@ $script:MusicTimer = $null
 $script:MusicOpened = $null     # what Tinop last opened (and on which day), so it is resumed rather than opened again
 $script:MusicOpenedOn = $null
 function Test-OpenedToday([string]$target) { $script:MusicOpened -eq $target -and $script:MusicOpenedOn -eq (Get-Date).Date }
+
+# ---- 'Once, when my laptop starts': music plays by itself once, when Tinop starts with Windows (you turned the
+# laptop on, restarted it, or signed in), within 30 minutes of that. Never again by itself until the next start:
+# not after a break, not after you were away, not when you close a full-screen app, not after sleep.
+$script:TinopStartedAt = Get-Date
+$script:LoginMusicDone = $false
+$script:WithWindows = $null
+function Test-StartedWithWindows {
+    if ($script:Headless) { return [bool]$script:FakeWithWindows }
+    if ($null -eq $script:WithWindows) {
+        $script:WithWindows = $false
+        try {   # Windows starts Explorer when you sign in; Tinop starts a few seconds later from the Startup folder
+            $me = (Get-Process -Id $PID).StartTime
+            $ex = @(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object { $_.StartTime } | Sort-Object StartTime)[0]
+            if ($ex) { $gap = ($me - $ex.StartTime).TotalMinutes; $script:WithWindows = $gap -ge -1 -and $gap -le 10 }
+        } catch {}
+    }
+    $script:WithWindows
+}
+function Test-LoginMusicNow {
+    if ($script:LoginMusicDone) { return $false }
+    $script:LoginMusicDone = $true                                            # one chance, whatever happens
+    (Test-StartedWithWindows) -and ((Get-Date) - $script:TinopStartedAt).TotalMinutes -le 30
+}
+
+# ---- is your music app already open? Then Tinop never opens a second copy of it.
+function Get-WindowTitles {
+    if (-not ('TinopWin.Wins' -as [type])) {
+        Add-Type -TypeDefinition @"
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+namespace TinopWin { public static class Wins {
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+    public static string[] Titles() {
+        var all = new List<string>();
+        EnumWindows((h, l) => { if (IsWindowVisible(h)) { var s = new StringBuilder(512); if (GetWindowText(h, s, 512) > 0) all.Add(s.ToString()); } return true; }, IntPtr.Zero);
+        return all.ToArray();
+    }
+} }
+"@
+    }
+    [TinopWin.Wins]::Titles()
+}
+function Test-MusicAppOpen([string]$target) {
+    if ($script:Headless) { return [bool]$script:FakeMusicAppOpen }
+    $t = $target.Trim().Trim('"')
+    try {
+        if ($t -match 'music\.youtube\.com' -or $t -match 'YouTube Music[^\\]*\.lnk$') { return [bool](@(Get-WindowTitles) -match 'YouTube Music').Count }
+        if ($t -match '^spotify:' -or $t -match '^(https?://)?open\.spotify\.com/') { return [bool](Get-Process -Name Spotify -ErrorAction SilentlyContinue) }
+        if ($t -match '\.exe$') { return [bool](Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($t)) -ErrorAction SilentlyContinue) }
+    } catch {}
+    $false
+}
 
 # A pattern that picks out the player in Windows' media controls, so an app that is already open is resumed, not reopened.
 function Get-MusicKeyword([string]$target) {
@@ -330,6 +386,7 @@ function Request-FocusMusic([string]$why, [string]$target = $null, [string]$star
         if (-not $script:S.FocusMusicOn -or $script:PausedUntil) { return }
         $when = [string]$script:S.FocusMusicWhen
         if ($when -eq 'manual' -or ($why -eq 'break' -and $when -ne 'every')) { return }
+        if ($when -eq 'login' -and ($why -ne 'start' -or -not (Test-LoginMusicNow))) { return }
     }
     # music you paused yourself today stays paused: only you (Play now / Try it now) start it again
     if ($why -in 'start', 'break' -and (Test-UserPausedMusic)) { $script:MusicSkipped = $why; return }
@@ -358,6 +415,7 @@ function Step-FocusMusic {
     $m = $script:Music
     $m.Tries++
     $done = { $script:MusicTimer.Stop() }
+    if ($m.Why -in 'start', 'break' -and (Test-UserPausedMusic)) { & $done; return }   # you paused it meanwhile: leave it
     if ($m.Tries -gt 20 -or $m.Presses -ge 3) {
         & $done
         # opened it, but it never started (e.g. Spotify's web player): say so, rather than leave you wondering
@@ -404,6 +462,13 @@ function Step-FocusMusic {
             if (-not $pick -and $m.Why -ne 'try' -and (Test-OpenedToday $m.Target) -and $mgr) { $pick = $mgr.GetCurrentSession() }
         }
         if ($pick) { $m.Presses++; $script:FocusMusicIds[[string]$pick.SourceAppUserModelId] = $true; Wait-MediaOp $pick.TryPlayAsync(); return }   # the next step checks it really plays
+        # already open but with nothing to press play on (YouTube Music shows no player until a song is loaded):
+        # don't open a second copy
+        if ($m.Why -ne 'try' -and (Test-MusicAppOpen $m.Target)) {
+            & $done
+            if ($m.Why -eq 'manual') { Show-Toast 'Focus music' 'Your music is already open - press play there.' 8 }
+            return
+        }
         $launch = Resolve-MusicTarget $m.Target
         if (-not $launch) { & $done; return }
         $m.Before = @($sessions | ForEach-Object { [string]$_.SourceAppUserModelId })
@@ -455,6 +520,6 @@ function Get-MusicSummary {
         elseif ($t -match '^https?://') { ([uri]$t).Host }
         else { Split-Path $t -Leaf })
     if ($what.Length -gt 34) { $what = $what.Substring(0, 33) + '...' }
-    $when = $(switch ([string]$script:S.FocusMusicWhen) { 'start' { 'when you start work' } 'manual' { 'when you ask' } default { 'at work start and after breaks' } })
+    $when = $(switch ([string]$script:S.FocusMusicWhen) { 'login' { 'once when your laptop starts' } 'start' { 'when you start work' } 'manual' { 'when you ask' } default { 'at work start and after breaks' } })
     "On - $what, $when"
 }

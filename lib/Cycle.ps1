@@ -287,7 +287,7 @@ function Invoke-Tick {
         Show-Toast 'Health tip' (Get-NextTip) 10
     }
     if ($rem -le 0) { Start-Break; Update-Tray; return }
-    if ($script:Phase -eq 'Sitting' -and [int]$script:S.WarnSeconds -gt 0 -and $rem -le [double]$script:S.WarnSeconds) { Show-Warning }
+    if ($script:Phase -eq 'Sitting' -and [int]$script:S.WarnSeconds -gt 0 -and $rem -le [double]$script:S.WarnSeconds + 0.01) { Show-Warning }   # (+0.01: seconds are decimals, and adding then taking away can leave a hair over)
     if ($script:Phase -eq 'Warning') { Update-Warning }
     Update-Tray
 }
