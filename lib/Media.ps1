@@ -129,7 +129,7 @@ function Update-MusicPauseState([hashtable]$current) {
         if ($st -eq 'Playing') {
             if (Test-EntryIsMusic $current[$id] $id) { Set-UserPausedMusic $false }          # music is playing again
         } elseif ($was -eq 'Playing' -and $st -eq 'Paused' -and -not $byTinop -and $script:PausedMedia -notcontains $id) {
-            if (Test-EntryIsMusic $current[$id] $id) { Set-UserPausedMusic $true }           # you paused it
+            if (Test-EntryIsMusic $current[$id] $id) { Set-UserPausedMusic $true; Write-MusicLog "you paused your music ($id) - it stays paused" }   # you paused it
         }
     }
     $script:MediaSeen = @{}
@@ -171,6 +171,17 @@ $script:MusicOpened = $null     # what Tinop last opened (and on which day), so 
 $script:MusicOpenedOn = $null
 function Test-OpenedToday([string]$target) { $script:MusicOpened -eq $target -and $script:MusicOpenedOn -eq (Get-Date).Date }
 
+# Every focus-music decision goes in music.log (kept under 200 KB), so "why did my music start?" has an answer.
+$script:MusicLogLines = [System.Collections.ArrayList]::new()   # (the self-test reads these)
+function Write-MusicLog([string]$msg) {
+    if ($script:Headless) { [void]$script:MusicLogLines.Add($msg); return }
+    try {
+        $p = Join-Path $DataDir 'music.log'
+        if ((Test-Path $p) -and (Get-Item $p).Length -gt 200KB) { Move-Item $p (Join-Path $DataDir 'music.old.log') -Force }
+        Add-Content -Path $p -Value ('{0}  {1}' -f (Get-Date -Format s), $msg) -Encoding UTF8
+    } catch {}
+}
+
 # ---- 'Once, when my laptop starts': music plays by itself once, when Tinop starts with Windows (you turned the
 # laptop on, restarted it, or signed in), within 30 minutes of that. Never again by itself until the next start:
 # not after a break, not after you were away, not when you close a full-screen app, not after sleep.
@@ -189,10 +200,13 @@ function Test-StartedWithWindows {
     }
     $script:WithWindows
 }
-function Test-LoginMusicNow {
-    if ($script:LoginMusicDone) { return $false }
-    $script:LoginMusicDone = $true                                            # one chance, whatever happens
-    (Test-StartedWithWindows) -and ((Get-Date) - $script:TinopStartedAt).TotalMinutes -le 30
+# Why music won't play by itself now in this mode ('' = it may). Uses up the one chance.
+function Get-LoginMusicBlock {
+    if ($script:LoginMusicDone) { return 'it already had its one chance since the laptop started' }
+    $script:LoginMusicDone = $true
+    if (-not (Test-StartedWithWindows)) { return "Tinop wasn't started with Windows (it was restarted by hand)" }
+    if (((Get-Date) - $script:TinopStartedAt).TotalMinutes -gt 30) { return 'more than 30 min after the laptop started' }
+    ''
 }
 
 # ---- is your music app already open? Then Tinop never opens a second copy of it.
@@ -214,6 +228,12 @@ namespace TinopWin { public static class Wins {
 "@
     }
     [TinopWin.Wins]::Titles()
+}
+# Is this player your music? Matched by its id; and since Chrome and Edge list an installed YouTube Music app's
+# player under their own name ("Chrome"), a browser player counts too while the YouTube Music window is open.
+function Test-IsMyPlayer($session, [string]$kw, [bool]$ytOpen) {
+    $id = [string]$session.SourceAppUserModelId
+    ($kw -and $id -match $kw) -or ($ytOpen -and $id -match $script:BrowserPattern)
 }
 function Test-MusicAppOpen([string]$target) {
     if ($script:Headless) { return [bool]$script:FakeMusicAppOpen }
@@ -383,17 +403,24 @@ function Stop-FolderMusic {
 # why: 'start' (you started work), 'break' (a break ended), 'manual' (tray menu) or 'try' (Settings button)
 function Request-FocusMusic([string]$why, [string]$target = $null, [string]$start = $null) {
     if ($why -ne 'manual' -and $why -ne 'try') {
-        if (-not $script:S.FocusMusicOn -or $script:PausedUntil) { return }
+        if (-not $script:S.FocusMusicOn) { return }
+        if ($script:PausedUntil) { Write-MusicLog "${why}: not playing - Tinop is turned off for a while"; return }
         $when = [string]$script:S.FocusMusicWhen
-        if ($when -eq 'manual' -or ($why -eq 'break' -and $when -ne 'every')) { return }
-        if ($when -eq 'login' -and ($why -ne 'start' -or -not (Test-LoginMusicNow))) { return }
+        if ($when -eq 'manual') { Write-MusicLog "${why}: not playing - set to play only when you ask"; return }
+        if ($why -eq 'break' -and $when -ne 'every') { Write-MusicLog "break: not playing - set to '$($script:MusicWhen[$when])'"; return }
+        if ($when -eq 'login') {
+            if ($why -ne 'start') { Write-MusicLog "${why}: not playing - set to play only when the laptop starts"; return }
+            $block = Get-LoginMusicBlock
+            if ($block) { Write-MusicLog "start: not playing - $block"; return }
+        }
     }
     # music you paused yourself today stays paused: only you (Play now / Try it now) start it again
-    if ($why -in 'start', 'break' -and (Test-UserPausedMusic)) { $script:MusicSkipped = $why; return }
+    if ($why -in 'start', 'break' -and (Test-UserPausedMusic)) { $script:MusicSkipped = $why; Write-MusicLog "${why}: not playing - you paused your music"; return }
     if ($why -in 'manual', 'try') { Set-UserPausedMusic $false }
     # (a [string] parameter turns $null into '', so check whether one was given at all)
     if (-not $PSBoundParameters.ContainsKey('target')) { $target = [string]$script:S.FocusMusic }
     [void]$script:MusicRequests.Add($why); $script:LastMusicTarget = $target
+    Write-MusicLog "${why}: starting your music ($(Get-MusicKind $target))"
     if ($script:Headless) { return }
     if (-not $start) { $start = [string]$script:S.FocusMusicStart }
     $script:Music = @{ Why = $why; Target = $target; Start = $start; Keyword = (Get-MusicKeyword $target); Tries = 0; Presses = 0; Launched = $false; Before = @() }
@@ -415,9 +442,10 @@ function Step-FocusMusic {
     $m = $script:Music
     $m.Tries++
     $done = { $script:MusicTimer.Stop() }
-    if ($m.Why -in 'start', 'break' -and (Test-UserPausedMusic)) { & $done; return }   # you paused it meanwhile: leave it
+    if ($m.Why -in 'start', 'break' -and (Test-UserPausedMusic)) { & $done; Write-MusicLog '  stopped - you paused it'; return }   # you paused it meanwhile: leave it
     if ($m.Tries -gt 20 -or $m.Presses -ge 3) {
         & $done
+        Write-MusicLog '  gave up - it never started playing'
         # opened it, but it never started (e.g. Spotify's web player): say so, rather than leave you wondering
         if ($m.Launched -and -not (Test-AnyMusicPlaying)) {
             Show-Toast 'Focus music is open' "It didn't start by itself - press play there. After that, Tinop carries on with it." 10
@@ -426,18 +454,25 @@ function Step-FocusMusic {
     }
     $mgr = $null; $sessions = @()
     if ($script:MediaReady) { $mgr = Get-MediaManager; if ($mgr) { $sessions = @($mgr.GetSessions()) } }
-    if (@($sessions | Where-Object { [string]$_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' }).Count -or (Test-FolderMusicPlaying)) { & $done; return }
+    $playing = @($sessions | Where-Object { [string]$_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' })
+    if ($playing.Count -or (Test-FolderMusicPlaying)) {
+        & $done
+        $who = (@($playing | ForEach-Object { [string]$_.SourceAppUserModelId }) -join ', ')
+        Write-MusicLog $(if ($m.Presses -or $m.Launched) { "  playing now ($who)" } else { "  something is already playing ($who) - left alone" })
+        return
+    }
     if (Test-MusicFolder $m.Target) {
         # a folder: Tinop plays it. A fresh shuffle at the first focus session of the day (or when trying it),
         # after that it carries on where it was.
         & $done
         $fresh = $m.Why -eq 'try' -or ($m.Start -ne 'resume' -and -not (Test-OpenedToday $m.Target))
-        if (Start-FolderMusic $m.Target -Fresh:$fresh) { $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date }
+        if (Start-FolderMusic $m.Target -Fresh:$fresh) { $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date; Write-MusicLog '  playing your music folder' }
         else { Show-Toast 'Focus music' "Tinop couldn't find any songs there. Check it in Settings > Focus music." 8 }
         return
     }
     $kw = $m.Keyword
-    $isMine = { param($s) $kw -and ([string]$s.SourceAppUserModelId) -match $kw }   # $kw is a pattern (see Get-MusicKeyword)
+    $ytOpen = $m.Target -match 'music\.youtube\.com' -and (Test-MusicAppOpen $m.Target)
+    $isMine = { param($s) Test-IsMyPlayer $s $kw $ytOpen }
     $paused = @($sessions | Where-Object { [string]$_.GetPlaybackInfo().PlaybackStatus -ne 'Playing' })
     if (-not $m.Launched) {
         $pick = $null
@@ -461,11 +496,12 @@ function Step-FocusMusic {
             $pick = $paused | Where-Object { & $isMine $_ } | Select-Object -First 1
             if (-not $pick -and $m.Why -ne 'try' -and (Test-OpenedToday $m.Target) -and $mgr) { $pick = $mgr.GetCurrentSession() }
         }
-        if ($pick) { $m.Presses++; $script:FocusMusicIds[[string]$pick.SourceAppUserModelId] = $true; Wait-MediaOp $pick.TryPlayAsync(); return }   # the next step checks it really plays
+        if ($pick) { $m.Presses++; $script:FocusMusicIds[[string]$pick.SourceAppUserModelId] = $true; Write-MusicLog "  pressed play on $([string]$pick.SourceAppUserModelId)"; Wait-MediaOp $pick.TryPlayAsync(); return }   # the next step checks it really plays
         # already open but with nothing to press play on (YouTube Music shows no player until a song is loaded):
         # don't open a second copy
         if ($m.Why -ne 'try' -and (Test-MusicAppOpen $m.Target)) {
             & $done
+            Write-MusicLog '  your music app is already open with nothing to play - not opening another'
             if ($m.Why -eq 'manual') { Show-Toast 'Focus music' 'Your music is already open - press play there.' 8 }
             return
         }
@@ -478,13 +514,14 @@ function Step-FocusMusic {
         }
         catch { & $done; Show-Toast 'Focus music' ("Tinop couldn't open your music. Check it in Settings > Focus music.") 8; Write-Log "focus music open: $_"; return }
         $m.Launched = $true; $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date
+        Write-MusicLog "  opened $(if ($launch -is [hashtable]) { 'the app' } else { 'it' })"
         return
     }
     # after opening it: press play on the player once it shows up (a new one, or the app we opened)
     $pick = $paused | Where-Object { $m.Before -notcontains [string]$_.SourceAppUserModelId -or (& $isMine $_) } | Select-Object -First 1
     # (Spotify starts a ':play' link by itself, so give it longer before pressing play for it)
     $wait = $(if ($kw -eq 'spotify') { 6 } else { 3 })
-    if ($pick -and $m.Tries -ge $wait) { $m.Presses++; $script:FocusMusicIds[[string]$pick.SourceAppUserModelId] = $true; Wait-MediaOp $pick.TryPlayAsync() }
+    if ($pick -and $m.Tries -ge $wait) { $m.Presses++; $script:FocusMusicIds[[string]$pick.SourceAppUserModelId] = $true; Write-MusicLog "  pressed play on $([string]$pick.SourceAppUserModelId)"; Wait-MediaOp $pick.TryPlayAsync() }
 }
 # Which of the three choices in the Focus music window a saved setting is: 'local', 'link' or 'last'.
 function Get-MusicKind([string]$target) {

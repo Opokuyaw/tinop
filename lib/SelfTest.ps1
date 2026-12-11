@@ -276,6 +276,9 @@ Assert ($script:MusicRequests.Count -eq 0) 'Tinop restarted by hand (not with Wi
 $script:LoginMusicDone = $false; $script:FakeWithWindows = $true; $keepAt = $script:TinopStartedAt; $script:TinopStartedAt = (Get-Date).AddHours(-2)
 Request-FocusMusic 'start'; Assert ($script:MusicRequests.Count -eq 0) 'not hours after the laptop started (Tinop was off or outside your hours then)'
 $script:TinopStartedAt = $keepAt; $script:FakeWithWindows = $false
+Assert (@($script:MusicLogLines -match 'not playing - Tinop wasn''t started with Windows').Count -and @($script:MusicLogLines -match 'not playing - more than 30 min').Count -and @($script:MusicLogLines -match '^start: starting your music').Count) 'music.log says why music did or did not play'
+$fakeChrome = [pscustomobject]@{ SourceAppUserModelId = 'Chrome' }
+Assert ((Test-IsMyPlayer $fakeChrome 'cinhi[a-p]*knlkffjgod' $true) -and -not (Test-IsMyPlayer $fakeChrome 'cinhi[a-p]*knlkffjgod' $false)) 'the YouTube Music app''s player (listed as Chrome) is yours while its window is open'
 $script:S.FocusMusic = 'D:\Some music'
 Request-FocusMusic 'manual'; Assert ($script:MusicRequests.Count -eq 1) 'Play now always works'
 Assert ($script:LastMusicTarget -eq 'D:\Some music') 'Tinop plays the music you chose (not just whatever played last)'
