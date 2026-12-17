@@ -417,7 +417,8 @@ function Show-PauseDialog {
     $script:PausePick = $pick; $script:PauseInfo = $info
     $update = {
         $u = Resolve-PausePick
-        $script:PauseInfo.Text = 'Back on {0} - in {1}. You will get a reminder a minute before.' -f (Format-When $u), (Format-Span ($u - (Get-Date)))
+        $w = Format-When $u; if ($w -notmatch ' at ') { $w = 'at ' + $w }   # "Back on at 2:00 PM", "Back on tomorrow at 9:00 AM"
+        $script:PauseInfo.Text = 'Back on {0} - in {1}. You will get a reminder a minute before.' -f $w, (Format-Span ($u - (Get-Date)))
     }
     $pick.add_ValueChanged($update)
     & $update
