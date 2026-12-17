@@ -656,6 +656,16 @@ Assert (-not (Test-UpdatesSetUp) -or $UpdateRepo -match '/') 'the update check i
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow
 Assert ((Fnt 8).Size -ge 9 -and (Fnt 12).Size -eq 12) 'no text smaller than 9 pt'
+# the heads-up can be moved: a spot you dragged it to is kept, and always on the screen
+$keepPhase = $script:Phase
+Show-Warning
+$script:WarnArea = [System.Drawing.Rectangle]::new(0, 0, 1920, 1040); $script:WarnSpot = @{ H = 'L'; X = 30; V = 'T'; Y = 40 }; Set-WarnPosition
+Assert ($script:WarnForm.Left -eq 30 -and $script:WarnFinalY -eq 40) 'dragged near the top-left, it opens there, measured from that corner'
+$script:WarnSpot = @{ H = 'R'; X = -5000; V = 'B'; Y = 99999 }; Set-WarnPosition
+Assert ($script:WarnForm.Left -ge 0 -and $script:WarnForm.Right -le 1920 -and $script:WarnFinalY -ge 0) 'a remembered spot is kept on the screen'
+$script:WarnSpot = $null; Set-WarnPosition
+Assert ($script:WarnForm.Right -eq 1920 - (Px 16) -and $script:WarnForm.Bottom -eq 1040 - (Px 16)) 'with no spot, it sits in the bottom-right corner'
+Hide-Warning; $script:Phase = $keepPhase
 $keepScale = $script:TextScale
 $script:TextScale = 1.0; Assert ((Get-BreakScale 1920 1080) -eq 1 -and [Math]::Abs((Get-BreakScale 1280 720) - 720 / 860) -lt 0.001) 'the break screen keeps its size, smaller only on a low screen'
 $script:TextScale = 1.3; Assert ([Math]::Abs((Get-BreakScale 2560 1440) - 1.3) -lt 0.001 -and [Math]::Abs((Get-BreakScale 1920 1080) - 1080 / 860) -lt 0.001) 'the break screen grows with Windows'' Text size, as far as the screen allows'

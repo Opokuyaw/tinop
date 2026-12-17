@@ -42,7 +42,11 @@ function Show-Toast([string]$title, [string]$text, [int]$seconds = 7) {
         $f.PerformLayout()
         $wa = Get-NoteArea
         $bottom = $wa.Bottom - (Px 16)
-        if ($script:WarnForm -and $script:WarnForm.Visible -and $wa.Contains($script:WarnForm.Left, $script:WarnFinalY)) { $bottom = $script:WarnFinalY - (Px 10) }
+        if ($script:WarnForm -and $script:WarnForm.Visible) {
+            $mine = [System.Drawing.Rectangle]::new($wa.Right - $f.Width - (Px 16), $bottom - $f.Height, $f.Width, $f.Height)
+            $hu = [System.Drawing.Rectangle]::new($script:WarnForm.Left, $script:WarnFinalY, $script:WarnForm.Width, $script:WarnForm.Height)
+            if ($mine.IntersectsWith($hu)) { $bottom = $script:WarnFinalY - (Px 10) }
+        }
         $script:ToastFinalY = $bottom - $f.Height
         $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:ToastFinalY + (Get-SlidePx))
         $f.Show()
@@ -336,13 +340,56 @@ function New-WarnForm {
     $t.Controls.Add($script:WarnKeys, 0, 4)
     $t.Controls.Add($track, 0, 5)
     $f.Controls.Add($t)
+    $script:WarnTrack = $track
     $script:WarnForm = $f
+    # Drag it anywhere to move it out of the way; it opens there next time. (The buttons keep their own clicks.)
+    $f.AccessibleDescription = 'Drag to move it. It opens in the same place next time.'
+    foreach ($c in @($f, $t, $script:WarnTitle, $script:WarnSub, $script:WarnTip, $script:WarnKeys, $track, $script:WarnBarFill, $row)) {
+        $c.Cursor = [System.Windows.Forms.Cursors]::SizeAll
+        $c.add_MouseDown({ param($s, $e) if ($e.Button -eq 'Left') { Start-WarnDrag } })
+        $c.add_MouseMove({ param($s, $e) Move-WarnDrag })
+        $c.add_MouseUp({ param($s, $e) try { Stop-WarnDrag } catch { Write-Log "warn-drag: $_" } })
+    }
 }
-function Set-WarnPosition {
+# ---- you can drag the heads-up out of your way, and it remembers the spot
+function Start-WarnDrag {
+    $p = [System.Windows.Forms.Cursor]::Position
+    $script:WarnDrag = @{ X = $p.X; Y = $p.Y; L = $script:WarnForm.Left; T = $script:WarnForm.Top; Moved = $false }
+}
+function Move-WarnDrag {
+    $d = $script:WarnDrag; if (-not $d) { return }
+    $p = [System.Windows.Forms.Cursor]::Position; $dx = $p.X - $d.X; $dy = $p.Y - $d.Y
+    if (-not $d.Moved -and ([Math]::Abs($dx) + [Math]::Abs($dy)) -lt (Px 5)) { return }   # a small wobble is still a click
+    $d.Moved = $true; $script:WarnSlideStart = $null
+    $script:WarnForm.Location = [System.Drawing.Point]::new($d.L + $dx, $d.T + $dy)
+}
+function Stop-WarnDrag {
+    $d = $script:WarnDrag; $script:WarnDrag = $null
+    if (-not $d) { return }
+    if ($d.Moved) {
+        # remember where you put it, as a distance from the screen corner it is nearest to, so it stays put
+        # even when the text inside makes it a little taller or shorter (and it works on any screen)
+        $f = $script:WarnForm
+        $wa = [System.Windows.Forms.Screen]::FromControl($f).WorkingArea
+        $script:WarnArea = $wa
+        $left = ($f.Left + $f.Width / 2) -lt ($wa.Left + $wa.Width / 2); $top = ($f.Top + $f.Height / 2) -lt ($wa.Top + $wa.Height / 2)
+        $script:WarnSpot = @{ H = $(if ($left) { 'L' } else { 'R' }); X = [int]$(if ($left) { $f.Left - $wa.Left } else { $wa.Right - $f.Right })
+                              V = $(if ($top) { 'T' } else { 'B' }); Y = [int]$(if ($top) { $f.Top - $wa.Top } else { $wa.Bottom - $f.Bottom }) }
+        Set-WarnPosition
+        Save-State
+    }
+}
+# Where the heads-up goes: the spot you dragged it to, else the bottom-right corner; always fully on the screen.
+function Set-WarnPosition([switch]$Slide) {
     $f = $script:WarnForm
     $wa = $(if ($script:WarnArea) { $script:WarnArea } else { Get-NoteArea })
-    $script:WarnFinalY = $wa.Bottom - $f.Height - (Px 16)
-    $f.Location = [System.Drawing.Point]::new($wa.Right - $f.Width - (Px 16), $script:WarnFinalY + (Get-SlidePx))
+    $sp = $(if ($script:WarnSpot) { $script:WarnSpot } else { @{ H = 'R'; X = (Px 16); V = 'B'; Y = (Px 16) } })
+    $x = $(if ($sp.H -eq 'L') { $wa.Left + [int]$sp.X } else { $wa.Right - $f.Width - [int]$sp.X })
+    $y = $(if ($sp.V -eq 'T') { $wa.Top + [int]$sp.Y } else { $wa.Bottom - $f.Height - [int]$sp.Y })
+    $x = [Math]::Max($wa.Left, [Math]::Min($wa.Right - $f.Width, $x))         # always fully on the screen
+    $y = [Math]::Max($wa.Top, [Math]::Min($wa.Bottom - $f.Height, $y))
+    $script:WarnFinalY = $y
+    $f.Location = [System.Drawing.Point]::new($x, $y + $(if ($Slide) { Get-SlidePx } else { 0 }))
 }
 function Show-Warning {
     $script:Phase = 'Warning'
@@ -364,9 +411,9 @@ function Show-Warning {
     [SubNative]::RoundCorners($script:WarnForm.Handle)
     $script:WarnForm.PerformLayout()
     $script:WarnArea = Get-NoteArea      # (stays on that screen until it closes)
-    Set-WarnPosition
+    Set-WarnPosition -Slide
     $script:WarnForm.Show()
-    Set-WarnPosition
+    Set-WarnPosition -Slide
     Send-ScreenReaderNote $script:WarnForm ($script:WarnTitle.Text + '. ' + $script:WarnSub.Text + ' ' + $script:WarnKeys.Text)
     $script:WarnSlideStart = [DateTime]::UtcNow   # slides up into place
     Start-Anim
@@ -386,5 +433,5 @@ function Update-Warning {
 }
 function Hide-Warning {
     if ($script:WarnForm -and $script:WarnForm.Visible) { $script:WarnForm.Hide() }
-    $script:WarnArea = $null
+    $script:WarnArea = $null; $script:WarnDrag = $null
 }

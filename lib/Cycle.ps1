@@ -326,7 +326,7 @@ function Get-TomorrowMorning {
 function Save-State {
     if ($script:Headless) { return }
     try {
-        $o = @{ PausedUntil = $(if ($script:PausedUntil) { $script:PausedUntil.ToString('o') } else { $null }) }
+        $o = @{ PausedUntil = $(if ($script:PausedUntil) { $script:PausedUntil.ToString('o') } else { $null }); HeadsUpSpot = $script:WarnSpot }
         $o | ConvertTo-Json | Set-Content -Path $StatePath -Encoding UTF8
     } catch { Write-Log "state write: $_" }
 }
@@ -338,6 +338,8 @@ function Read-State {
             $d = [datetime]::Parse($j.PausedUntil, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()
             if ($d -gt (Get-Date)) { $script:PausedUntil = $d; $script:PauseWarned = ($d - (Get-Date)).TotalSeconds -le 60 }
         }
+        $hs = $j.HeadsUpSpot                                              # where you last dragged the heads-up
+        if ($hs -and $hs.H -in 'L', 'R' -and $hs.V -in 'T', 'B') { $script:WarnSpot = @{ H = [string]$hs.H; X = [int]$hs.X; V = [string]$hs.V; Y = [int]$hs.Y } }
     } catch { Write-Log "state read: $_" }
 }
 function Set-PauseUntil([datetime]$until) {
