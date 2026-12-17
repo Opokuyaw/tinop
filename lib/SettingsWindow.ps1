@@ -243,6 +243,9 @@ function Set-SettingsLook($root) {
             $x.FlatAppearance.BorderColor = Mix-Color $back ([System.Drawing.Color]::White) 0.18
             $x.FlatAppearance.MouseOverBackColor = Mix-Color $back ([System.Drawing.Color]::White) 0.12
             $x.FlatAppearance.MouseDownBackColor = Mix-Color $back ([System.Drawing.Color]::Black) 0.18
+            # keyboard focus: a 2 px gold-sun ring, like the break screen (the usual dotted box is hard to see on dark)
+            $x.add_GotFocus({ param($s, $e) $s.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(248, 220, 58); $s.FlatAppearance.BorderSize = 2 })
+            $x.add_LostFocus({ param($s, $e) $s.FlatAppearance.BorderColor = Mix-Color $s.BackColor ([System.Drawing.Color]::White) 0.18; $s.FlatAppearance.BorderSize = 1 })
         }
         # (check boxes and radio buttons keep Windows' own box: white with a blue tick reads clearly on the dark page)
     }

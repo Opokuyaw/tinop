@@ -368,9 +368,10 @@ function Show-PauseDialog {
     $f = [System.Windows.Forms.Form]::new()
     $f.Text = 'Turn Tinop off'
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
-    $f.StartPosition = 'CenterScreen'; $f.TopMost = $true
+    $f.StartPosition = 'CenterScreen'; $f.ShowInTaskbar = $false
     if ($script:IconGreen) { $f.Icon = $script:IconGreen }
     $f.AutoSize = $true; $f.AutoSizeMode = 'GrowAndShrink'; $f.Font = Fnt 10
+    $f.add_Shown({ param($s, $e) $s.Activate() })                 # in front, but not always on top
     $f.Padding = [System.Windows.Forms.Padding]::new((Px 18))
 
     $t = [System.Windows.Forms.TableLayoutPanel]::new()
@@ -378,7 +379,9 @@ function Show-PauseDialog {
     $head = [System.Windows.Forms.Label]::new(); $head.Text = 'Turn reminders off until'; $head.Font = Fnt 13 'Bold'; $head.AutoSize = $true
 
     $pick = [System.Windows.Forms.DateTimePicker]::new()
-    $pick.Format = 'Custom'; $pick.CustomFormat = 'h:mm tt'; $pick.ShowUpDown = $true
+    # times as your Windows clock shows them (9:30 PM or 21:30)
+    $pick.Format = 'Custom'; $pick.CustomFormat = [Globalization.CultureInfo]::CurrentCulture.DateTimeFormat.ShortTimePattern; $pick.ShowUpDown = $true
+    $pick.AccessibleName = 'Turn reminders off until'
     $pick.Font = Fnt 16; $pick.Width = Px 150
     $pick.Margin = [System.Windows.Forms.Padding]::new(0, (Px 10), 0, (Px 6))
     $start = (Get-Date).AddHours(1)
@@ -398,12 +401,12 @@ function Show-PauseDialog {
         $quick.Controls.Add($b)
     }
     $info = [System.Windows.Forms.Label]::new(); $info.AutoSize = $true
-    $info.ForeColor = $(if ([System.Windows.Forms.SystemInformation]::HighContrast) { [System.Drawing.SystemColors]::ControlText } else { Rgb 90 96 108 })   # 5.6:1 on the light dialog
+    $info.ForeColor = Get-HintColor                                # (Windows' text colour when high contrast is on)
     $info.Margin = [System.Windows.Forms.Padding]::new(0, (Px 6), 0, 0)
 
     $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.FlowDirection = 'RightToLeft'; $btns.Dock = 'Fill'
     $btns.Margin = [System.Windows.Forms.Padding]::new(0, (Px 14), 0, 0)
-    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Turn off'; $ok.AutoSize = $true; $ok.DialogResult = 'OK'
+    $ok = [System.Windows.Forms.Button]::new(); $ok.Text = 'Turn off'; $ok.AutoSize = $true; $ok.DialogResult = 'OK'; $ok.Tag = 'primary'
     $cancel = [System.Windows.Forms.Button]::new(); $cancel.Text = 'Cancel'; $cancel.AutoSize = $true; $cancel.DialogResult = 'Cancel'
     $btns.Controls.Add($ok); $btns.Controls.Add($cancel)
     $f.AcceptButton = $ok; $f.CancelButton = $cancel
@@ -418,6 +421,7 @@ function Show-PauseDialog {
     }
     $pick.add_ValueChanged($update)
     & $update
+    Set-SettingsLook $f
 
     $script:SettingsOpen = $true
     try { $r = $f.ShowDialog() } finally { $script:SettingsOpen = $false }

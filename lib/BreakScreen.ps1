@@ -353,6 +353,8 @@ function Set-SteadyText($ui) {
     $ui.Status.MinHeight = ($script:BreakStatusLines | ForEach-Object { Measure-WrappedText $ui.Status $fam $_ $ui.Status.MaxWidth } | Measure-Object -Maximum).Maximum
 }
 $script:BreakStatusLines = @('Good. Keep moving until the timer runs out.', 'Timer paused while you work in another app. Step away from the desk to keep it running.', 'Welcome back.')
+# How much to scale the break screen's column: Windows' Text size, held to what fits (it is laid out for 1280 x 860).
+function Get-BreakScale([double]$w, [double]$h) { [Math]::Min([Math]::Max(1.0, $script:TextScale), [Math]::Min($w / 1280, $h / 860)) }
 function New-BreakWindow($scr, $accent, $accent2, $activity) {
     $L1 = Mix-Color $accent ([System.Drawing.Color]::White) 0.12
     $L2 = Mix-Color $accent ([System.Drawing.Color]::Black) 0.35
@@ -376,9 +378,10 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     # size the window to the screen (WPF works in 96-dpi units)
     $scrW = $scr.Bounds.Width / $script:K; $scrH = $scr.Bounds.Height / $script:K
     $win.Left = $scr.Bounds.X / $script:K; $win.Top = $scr.Bounds.Y / $script:K; $win.Width = $scrW; $win.Height = $scrH
-    # scale the content down a little on small or low screens
-    $fit = [Math]::Min(1.0, [Math]::Min($scrW / 1280, $scrH / 860))
-    if ($fit -lt 1) { $ui.Content.LayoutTransform = [System.Windows.Media.ScaleTransform]::new($fit, $fit) }
+    # Bigger with Windows' Text size (Settings > Accessibility), and a little smaller on small or low screens:
+    # never bigger than the screen can hold.
+    $fit = Get-BreakScale $scrW $scrH
+    if ($fit -ne 1) { $ui.Content.LayoutTransform = [System.Windows.Media.ScaleTransform]::new($fit, $fit) }
 
     [BreakFx]::Aurora($ui.Aurora, $scrW, $scrH, [System.Windows.Media.Color[]]@((ConvertTo-Wpf $accent), (ConvertTo-Wpf $accent2), (ConvertTo-Wpf $script:BreakAccentB)))
     [BreakFx]::Motes($ui.Motes, $scrW, $scrH, (ConvertTo-Wpf $accent2), 44)

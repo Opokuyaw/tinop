@@ -656,6 +656,10 @@ Assert (-not (Test-UpdatesSetUp) -or $UpdateRepo -match '/') 'the update check i
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow
 Assert ((Fnt 8).Size -ge 9 -and (Fnt 12).Size -eq 12) 'no text smaller than 9 pt'
+$keepScale = $script:TextScale
+$script:TextScale = 1.0; Assert ((Get-BreakScale 1920 1080) -eq 1 -and [Math]::Abs((Get-BreakScale 1280 720) - 720 / 860) -lt 0.001) 'the break screen keeps its size, smaller only on a low screen'
+$script:TextScale = 1.3; Assert ([Math]::Abs((Get-BreakScale 2560 1440) - 1.3) -lt 0.001 -and [Math]::Abs((Get-BreakScale 1920 1080) - 1080 / 860) -lt 0.001) 'the break screen grows with Windows'' Text size, as far as the screen allows'
+$script:TextScale = $keepScale
 $script:FakeDarkMenu = $true; Update-MenuLook; Assert ([System.Windows.Forms.ToolStripManager]::Renderer -is [DarkMenuRenderer]) 'Windows in dark mode: a dark tray menu'
 $script:FakeDarkMenu = $false; Update-MenuLook; Assert ([System.Windows.Forms.ToolStripManager]::Renderer -isnot [DarkMenuRenderer]) 'light mode: Windows'' own menu'
 Assert ($script:SetCtl.Tabs.TabCount -eq 4 -and $script:SetCtl.Tabs.Names[3] -eq 'Sounds & music' -and $script:SetCtl.Start -is [System.Windows.Forms.ComboBox] -and $script:SetCtl.Start.Items.Count -ge 96) 'Settings has its four pages, and times are picked from a list'
