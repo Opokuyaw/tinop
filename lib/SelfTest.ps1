@@ -534,9 +534,40 @@ $mo = @((& $by 'Monthly review') | ForEach-Object { $_.Start.ToString('MM-dd') }
 Assert (($mo -join ',') -eq '03-03') "monthly on the first Tuesday ('$($mo -join ',')')"
 $dy = @((& $by 'Every other day') | ForEach-Object { $_.Start.ToString('MM-dd') })
 Assert (($dy -join ',') -eq '03-01,03-03,03-05') "every other day until a date ('$($dy -join ',')')"
-Assert (@(Get-RecurrenceWalls ([datetime]'2026-03-02 15:00') 'FREQ=WEEKLY;BYDAY=MO' ([datetime]'2026-04-07')).Count -eq 6) 'a weekly meeting with no end keeps repeating (not cut short)'
+Assert ([IcsFile]::Repeats([datetime]'2026-03-02 15:00', 'FREQ=WEEKLY;BYDAY=MO', [datetime]::MinValue, [datetime]'2026-04-07').Count -eq 6) 'a weekly meeting with no end keeps repeating (not cut short)'
 Assert (-not (& $by 'Focus time (free)') -and -not (& $by 'Cancelled') -and -not (& $by 'Holiday')) 'free time, cancelled meetings and all-day events are not meetings'
 Assert ((ConvertTo-CalendarUrl 'webcal://p01-caldav.icloud.com/x.ics') -eq 'https://p01-caldav.icloud.com/x.ics' -and -not (ConvertTo-CalendarUrl 'http://example.com/x.ics')) 'Apple webcal links work; plain http is refused'
+
+# calendar: repeats the way Outlook writes them, and big calendars
+$days = { param([string]$start, [string]$rule, [string]$until) @([IcsFile]::Repeats([datetime]$start, $rule, [datetime]::MinValue, [datetime]$until) | ForEach-Object { $_.ToString('yy-MM-dd') }) -join ' ' }
+$r1 = & $days '2026-01-06 10:00' 'FREQ=MONTHLY;BYDAY=TU;BYSETPOS=1' '2026-04-30'; Assert ($r1 -eq '26-01-06 26-02-03 26-03-03 26-04-07') "the first Tuesday of the month, not every Tuesday ('$r1')"
+$r1 = & $days '2026-01-30 10:00' 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1' '2026-04-30 23:00'; Assert ($r1 -eq '26-01-30 26-02-27 26-03-31 26-04-30') "the last working day of the month ('$r1')"
+$r1 = & $days '2026-01-06 10:00' 'FREQ=MONTHLY;COUNT=3;BYDAY=TU;BYSETPOS=1' '2027-01-01'; Assert ($r1 -eq '26-01-06 26-02-03 26-03-03') "three times and then no more ('$r1')"
+$r1 = & $days '2025-05-06 10:00' 'FREQ=YEARLY;BYDAY=TU;BYMONTH=5;BYSETPOS=1' '2027-01-01'; Assert ($r1 -eq '25-05-06 26-05-05') "the first Tuesday of May, every year ('$r1')"
+$r1 = & $days '2025-11-27 10:00' 'FREQ=YEARLY;BYMONTH=11;BYDAY=4TH' '2027-01-01'; Assert ($r1 -eq '25-11-27 26-11-26') "the fourth Thursday of November ('$r1')"
+$r1 = & $days '2026-02-13 10:00' 'FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13' '2026-12-31'; Assert ($r1 -eq '26-02-13 26-03-13 26-11-13') "Friday the 13th ('$r1')"
+$r1 = & $days '2026-03-03 10:00' 'FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=SU,TU' '2026-03-31'; Assert ($r1 -eq '26-03-03 26-03-15 26-03-17 26-03-29') "every other week, with weeks that start on Sunday ('$r1')"
+$r1 = & $days '2026-01-31 10:00' 'FREQ=MONTHLY' '2026-06-01'; Assert ($r1 -eq '26-01-31 26-03-31 26-05-31') "monthly on the 31st: only in months that have one ('$r1')"
+$r1 = & $days '2024-02-29 10:00' 'FREQ=YEARLY' '2029-01-01'; Assert ($r1 -eq '24-02-29 28-02-29') "a yearly 29 February ('$r1')"
+$tk = ConvertFrom-Ics "BEGIN:VCALENDAR`nBEGIN:VEVENT`nUID:t`nDTSTART;TZID=Tokyo Standard Time:20260330T080000`nDURATION:PT30M`nRRULE:FREQ=DAILY;UNTIL=20260330T230000Z`nSUMMARY:Tokyo`nEND:VEVENT`nEND:VCALENDAR"
+Assert (@(Get-CalendarMeetings $tk ([datetime]'2026-03-28') ([datetime]'2026-04-03')).Count -eq 2) 'the last one of a series in a time zone ahead of yours is not lost'
+$sb = [Text.StringBuilder]::new("BEGIN:VCALENDAR`r`n"); $y0 = (Get-Date).Year - 8
+foreach ($i in 1..1500) {
+    $d0 = [datetime]::new($y0, 1, 1).AddDays($i % 2800).AddHours(8 + $i % 9)
+    [void]$sb.Append("BEGIN:VEVENT`r`nUID:big-$i`r`nDTSTART;TZID=Europe/London:$($d0.ToString('yyyyMMddTHHmmss'))`r`nDTEND;TZID=Europe/London:$($d0.AddMinutes(30).ToString('yyyyMMddTHHmmss'))`r`nSUMMARY:Meeting $i`r`nDESCRIPTION:Some notes that`r`n  go on for more than one line`r`nLOCATION:Room $i`r`n")
+    if ($i % 10 -eq 0) { [void]$sb.Append("RRULE:FREQ=$(@('DAILY', 'WEEKLY;BYDAY=MO,WE', 'MONTHLY;BYDAY=TU;BYSETPOS=1')[$i / 10 % 3])`r`n") }
+    [void]$sb.Append("BEGIN:VALARM`r`nTRIGGER:-PT10M`r`nACTION:DISPLAY`r`nEND:VALARM`r`nEND:VEVENT`r`n")
+}
+$sw = [Diagnostics.Stopwatch]::StartNew(); $n = Set-CalendarText ($sb.ToString() + "END:VCALENDAR`r`n")
+Assert ($n -eq 1500 -and $script:CalEvents.Count -gt 50 -and $sw.Elapsed.TotalSeconds -lt 3) "a calendar with 1500 events is read without freezing Tinop ($([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s)"
+$script:CalRaw = @(); $script:CalEvents = @()
+
+function Test-Call([scriptblock]$b) { try { & $b } catch { "error: $($_.Exception.Message)" } }
+Assert ((Test-Call { [SubNative]::WindowsZone('Africa/Accra') }) -eq 'Greenwich Standard Time' -and (Test-Call { [SubNative]::WindowsZone('Nowhere/Land') }) -eq '') 'names like Africa/Accra are translated by the code Tinop already has (no two-second wait at the first read)'
+$script:CalTask = [System.Threading.Tasks.TaskCompletionSource[string]]::new().Task; $script:CalTaskAt = [DateTime]::UtcNow.AddMinutes(-1)
+$r1 = Test-Call { Test-CalendarReading }; $script:CalTaskAt = [DateTime]::UtcNow.AddMinutes(-6); $r2 = Test-Call { Test-CalendarReading }
+Assert ($r1 -eq $true -and $r2 -eq $false) "a read that gets no answer for 5 minutes doesn't hold up the next one ('$r1', '$r2')"
+$script:CalTask = $null
 
 # calendar: a break comes before a meeting, never during it
 $script:S.CalendarOn = $true; $script:S.CalendarUrl = 'https://example.com/test.ics'; $script:S.CalendarLead = 10

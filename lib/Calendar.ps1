@@ -6,75 +6,27 @@
 # Loaded by Tinop.ps1 (which lists the order); uses everything loaded before it.
 
 $CalendarCache = Join-Path $DataDir 'calendar.ics'
-$script:CalEvents = @()            # busy meetings from yesterday to two days ahead: @{ Start; End; Title; Key } (local times)
+$script:CalEvents = @()            # busy meetings from yesterday to two days ahead: Start, End, Title, Key (local times)
 $script:CalStatus = ''             # what the last read found, for Settings
 $script:CalFetchedAt = [DateTime]::MinValue
 $script:CalExpandedAt = [DateTime]::MinValue
 $script:CalRaw = @()               # the parsed events, kept so the next days can be worked out without reading again
 $script:CalTask = $null
 $script:CalTimer = $null
+$script:CalTaskAt = [DateTime]::MinValue      # when that read was started
 $script:CalZones = @{}
 $script:PulledFor = ''             # the meeting a break was already brought forward for
 $script:PulledMeeting = $null
 
-# ---- reading the calendar format (RFC 5545)
-function ConvertFrom-IcsText([string]$v) { $v.Replace('\n', ' ').Replace('\N', ' ').Replace('\,', ',').Replace('\;', ';').Replace('\\', '\').Trim() }
-# Splits the file into lines (joining folded ones) and each line into name, parameters and value.
-function Read-IcsLines([string]$text) {
-    $text = ($text -replace "`r`n", "`n") -replace "`n[ `t]", ''          # a line starting with a space continues the last
-    foreach ($line in $text.Split("`n")) {
-        if (-not $line) { continue }
-        $i = -1; $q = $false
-        for ($k = 0; $k -lt $line.Length; $k++) { $c = $line[$k]; if ($c -eq '"') { $q = -not $q } elseif ($c -eq ':' -and -not $q) { $i = $k; break } }
-        if ($i -lt 1) { continue }
-        $head = $line.Substring(0, $i).Split(';')
-        $params = @{}
-        foreach ($p in $head | Select-Object -Skip 1) { $e = $p.IndexOf('='); if ($e -gt 0) { $params[$p.Substring(0, $e).ToUpperInvariant()] = $p.Substring($e + 1).Trim('"') } }
-        @{ Name = $head[0].ToUpperInvariant(); Params = $params; Value = $line.Substring($i + 1) }
-    }
+# ---- the events in a calendar file, and the busy meetings among them between $from and $to (local times)
+# (Reading the file and working out the repeats is compiled, for speed: IcsFile in Native.ps1.)
+function ConvertFrom-Ics([string]$text) { [IcsFile]::Read($text) }
+function Get-CalendarMeetings($cal, [datetime]$from, [datetime]$to) {
+    $zones = [System.Collections.Generic.Dictionary[string, TimeZoneInfo]]::new()
+    foreach ($id in $cal.ZoneNames) { $zones[$id] = Resolve-IcsZone $id $cal.Zones }
+    $cal.Meetings($from, $to, $zones)
+    if ($cal.Problem) { Write-Log "calendar event: $($cal.Problem)" }
 }
-# The events and time zones in a calendar file.
-function ConvertFrom-Ics([string]$text) {
-    $events = [System.Collections.ArrayList]::new(); $zones = @{}
-    $cur = $null; $zone = $null; $inSub = ''
-    foreach ($l in Read-IcsLines $text) {
-        switch ($l.Name) {
-            'BEGIN' {
-                if ($l.Value -eq 'VEVENT') { $cur = @{ ExDates = [System.Collections.ArrayList]::new() } }
-                elseif ($l.Value -eq 'VTIMEZONE') { $zone = @{} }
-                elseif ($zone -and $l.Value -in 'STANDARD', 'DAYLIGHT') { $inSub = $l.Value }
-                elseif ($cur) { $inSub = $l.Value }                                         # an alarm inside an event: skip its lines
-                continue
-            }
-            'END' {
-                if ($l.Value -eq 'VEVENT' -and $cur) { [void]$events.Add($cur); $cur = $null }
-                elseif ($l.Value -eq 'VTIMEZONE' -and $zone) { if ($zone.Id) { $zones[$zone.Id] = $zone }; $zone = $null }
-                else { $inSub = '' }
-                continue
-            }
-        }
-        if ($zone) {
-            if ($l.Name -eq 'TZID') { $zone.Id = $l.Value }
-            elseif ($l.Name -eq 'TZOFFSETTO' -and $inSub -eq 'STANDARD' -and -not $zone.Std) { $zone.Std = $l.Value }
-            continue
-        }
-        if (-not $cur -or $inSub) { continue }
-        switch ($l.Name) {
-            'UID' { $cur.Uid = $l.Value }
-            'SUMMARY' { $cur.Title = ConvertFrom-IcsText $l.Value }
-            'DTSTART' { $cur.Start = $l }
-            'DTEND' { $cur.End = $l }
-            'DURATION' { $cur.Duration = $l.Value }
-            'RRULE' { $cur.RRule = $l.Value }
-            'EXDATE' { [void]$cur.ExDates.Add($l) }
-            'RECURRENCE-ID' { $cur.RecurrenceId = $l }
-            'TRANSP' { $cur.Transp = $l.Value.ToUpperInvariant() }
-            'STATUS' { $cur.Status = $l.Value.ToUpperInvariant() }
-        }
-    }
-    @{ Events = @($events); Zones = $zones }
-}
-
 # A calendar time zone name -> a Windows time zone. Calendars use names like "Africa/Accra" (Windows 10 and 11
 # translate those through their built-in ICU library) or Windows names like "W. Europe Standard Time".
 function Resolve-IcsZone([string]$tzid, $zones) {
@@ -85,158 +37,16 @@ function Resolve-IcsZone([string]$tzid, $zones) {
     if (-not $tz) {
         $iana = $tzid
         if ($iana -match '([A-Za-z_]+/[A-Za-z_\-+0-9]+(/[A-Za-z_\-]+)?)$') { $iana = $Matches[1] }   # "/mozilla.org/.../Europe/London" -> "Europe/London"
-        try {
-            if (-not ('TinopIcu.Native' -as [type])) {
-                Add-Type -Namespace TinopIcu -Name Native -MemberDefinition '[DllImport("icu.dll", CharSet = CharSet.Unicode)] public static extern int ucal_getWindowsTimeZoneID(string id, int len, System.Text.StringBuilder winid, int cap, ref int status);'
-            }
-            $sb = [Text.StringBuilder]::new(128); $st = 0
-            $n = [TinopIcu.Native]::ucal_getWindowsTimeZoneID($iana, $iana.Length, $sb, 128, [ref]$st)
-            if ($n -gt 0 -and $st -le 0) { $tz = [TimeZoneInfo]::FindSystemTimeZoneById($sb.ToString(0, $n)) }
-        } catch {}
+        $win = [SubNative]::WindowsZone($iana)
+        if ($win) { try { $tz = [TimeZoneInfo]::FindSystemTimeZoneById($win) } catch {} }
     }
-    if (-not $tz -and $zones -and $zones.ContainsKey($tzid) -and $zones[$tzid].Std -match '^([+-])(\d{2})(\d{2})') {
+    if (-not $tz -and $zones -and $zones.ContainsKey($tzid) -and $zones[$tzid] -match '^([+-])(\d{2})(\d{2})') {
         # last resort: the calendar's own standard offset (no summer time)
         $off = [TimeSpan]::new([int]$Matches[2], [int]$Matches[3], 0); if ($Matches[1] -eq '-') { $off = -$off }
         try { $tz = [TimeZoneInfo]::CreateCustomTimeZone($tzid, $off, $tzid, $tzid) } catch {}
     }
     $script:CalZones[$tzid] = $tz
     $tz
-}
-# One calendar time -> @{ Wall (the time as written); Zone (or $null: local / UTC handled); Utc; AllDay }
-function ConvertFrom-IcsDate($line, $zones) {
-    $v = [string]$line.Value; $p = $line.Params
-    if ($p.VALUE -eq 'DATE' -or $v -match '^\d{8}$') {
-        return @{ Wall = [datetime]::ParseExact($v.Substring(0, 8), 'yyyyMMdd', $null); Zone = $null; Utc = $false; AllDay = $true }
-    }
-    $isUtc = $v.EndsWith('Z')
-    $wall = [datetime]::ParseExact($v.TrimEnd('Z').Substring(0, 15), 'yyyyMMddTHHmmss', [Globalization.CultureInfo]::InvariantCulture)
-    $zone = $(if (-not $isUtc -and $p.TZID) { Resolve-IcsZone $p.TZID $zones } else { $null })
-    @{ Wall = $wall; Zone = $zone; Utc = $isUtc; AllDay = $false }
-}
-# A time as written in the calendar -> local time on this PC.
-function ConvertTo-LocalTime([datetime]$wall, $d) {
-    if ($d.Utc) { return [DateTime]::SpecifyKind($wall, 'Utc').ToLocalTime() }
-    if ($d.Zone) { return [TimeZoneInfo]::ConvertTime([DateTime]::SpecifyKind($wall, 'Unspecified'), $d.Zone, [TimeZoneInfo]::Local) }
-    [DateTime]::SpecifyKind($wall, 'Local')                                                    # "floating": as written, here
-}
-function ConvertFrom-IcsDuration([string]$v) {
-    if ($v -match '^([+-])?P(\d+)W$') { $t = [TimeSpan]::FromDays(7 * [int]$Matches[2]); if ($Matches[1] -eq '-') { $t = -$t }; return $t }
-    try { [System.Xml.XmlConvert]::ToTimeSpan($v) } catch { [TimeSpan]::Zero }
-}
-
-# ---- repeating meetings: the wall times of every occurrence up to $until (and within COUNT / UNTIL)
-$script:WeekDays = @{ MO = 'Monday'; TU = 'Tuesday'; WE = 'Wednesday'; TH = 'Thursday'; FR = 'Friday'; SA = 'Saturday'; SU = 'Sunday' }
-function Get-NthWeekday([int]$year, [int]$month, [string]$dayName, [int]$n) {
-    $days = [DateTime]::DaysInMonth($year, $month)
-    $all = @(1..$days | ForEach-Object { [datetime]::new($year, $month, $_) } | Where-Object { [string]$_.DayOfWeek -eq $dayName })
-    if ($n -gt 0 -and $n -le $all.Count) { return $all[$n - 1] }
-    if ($n -lt 0 -and -$n -le $all.Count) { return $all[$all.Count + $n] }
-    $null
-}
-function Get-RecurrenceWalls([datetime]$start, [string]$rrule, [datetime]$untilWall) {
-    $r = @{}; foreach ($part in $rrule.Split(';')) { $e = $part.IndexOf('='); if ($e -gt 0) { $r[$part.Substring(0, $e).ToUpperInvariant()] = $part.Substring($e + 1) } }
-    $freq = [string]$r['FREQ']; $iv = [Math]::Max(1, [int]$(if ($r['INTERVAL']) { $r['INTERVAL'] } else { 1 }))
-    # (read by name: $r.COUNT would give the table's own size when the rule has no COUNT)
-    $count = $(if ($r.ContainsKey('COUNT')) { [int]$r['COUNT'] } else { 0 })
-    $stop = $untilWall
-    if ($r['UNTIL']) {
-        $u = $r['UNTIL']
-        $uw = $(if ($u -match '^\d{8}$') { [datetime]::ParseExact($u, 'yyyyMMdd', $null).AddDays(1).AddSeconds(-1) } else { [datetime]::ParseExact($u.TrimEnd('Z').Substring(0, 15), 'yyyyMMddTHHmmss', [Globalization.CultureInfo]::InvariantCulture) })
-        if ($u.EndsWith('Z')) { $uw = [DateTime]::SpecifyKind($uw, 'Utc').ToLocalTime() }   # (close enough for a stop date)
-        if ($uw -lt $stop) { $stop = $uw }
-    }
-    $byDay = @(); if ($r['BYDAY']) { $byDay = $r['BYDAY'].Split(',') }
-    $byMonthDay = @(); if ($r['BYMONTHDAY']) { $byMonthDay = @($r['BYMONTHDAY'].Split(',') | ForEach-Object { [int]$_ }) }
-    $tod = $start.TimeOfDay
-    $out = [System.Collections.ArrayList]::new(); $n = 0; $guard = 0
-    $emit = { param($w) if ($w -lt $start) { return $true }; if ($w -gt $stop) { return $false }; $script:CalN++; [void]$out.Add($w); if ($count -and $script:CalN -ge $count) { return $false }; $true }
-    $script:CalN = 0
-    switch ($freq) {
-        'DAILY' {
-            for ($d = $start.Date; $d.Add($tod) -le $stop -and $guard -lt 20000; $d = $d.AddDays($iv)) { $guard++
-                if ($byDay.Count -and -not ($byDay | Where-Object { $script:WeekDays[$_.Substring($_.Length - 2)] -eq [string]$d.DayOfWeek })) { continue }
-                if (-not (& $emit $d.Add($tod))) { break } }
-        }
-        'WEEKLY' {
-            $names = $(if ($byDay.Count) { @($byDay | ForEach-Object { $script:WeekDays[$_.Substring($_.Length - 2)] }) } else { @([string]$start.DayOfWeek) })
-            $order = 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'
-            $offs = @($names | ForEach-Object { [array]::IndexOf($order, $_) } | Sort-Object)
-            $week = $start.Date.AddDays(-[array]::IndexOf($order, [string]$start.DayOfWeek))       # weeks start on Monday
-            $done = $false
-            for (; $week -le $stop -and $guard -lt 20000 -and -not $done; $week = $week.AddDays(7 * $iv)) { $guard++
-                foreach ($o in $offs) { if (-not (& $emit $week.AddDays($o).Add($tod))) { $done = $true; break } } }
-        }
-        'MONTHLY' {
-            $m = [datetime]::new($start.Year, $start.Month, 1); $done = $false
-            for (; $m -le $stop -and $guard -lt 5000 -and -not $done; $m = $m.AddMonths($iv)) { $guard++
-                $days = @()
-                if ($byDay.Count) {
-                    foreach ($bd in $byDay) {
-                        $num = $bd.Substring(0, $bd.Length - 2); $nm = $script:WeekDays[$bd.Substring($bd.Length - 2)]
-                        if ($num -match '^[+-]?\d+$') { $x = Get-NthWeekday $m.Year $m.Month $nm ([int]$num); if ($x) { $days += $x } }
-                        else { $days += @(1..[DateTime]::DaysInMonth($m.Year, $m.Month) | ForEach-Object { [datetime]::new($m.Year, $m.Month, $_) } | Where-Object { [string]$_.DayOfWeek -eq $nm }) }
-                    }
-                } else {
-                    $mds = $(if ($byMonthDay.Count) { $byMonthDay } else { @($start.Day) })
-                    foreach ($md in $mds) { $dim = [DateTime]::DaysInMonth($m.Year, $m.Month); $dd = $(if ($md -lt 0) { $dim + $md + 1 } else { $md }); if ($dd -ge 1 -and $dd -le $dim) { $days += [datetime]::new($m.Year, $m.Month, $dd) } }
-                }
-                foreach ($d in ($days | Sort-Object)) { if (-not (& $emit $d.Add($tod))) { $done = $true; break } }
-            }
-        }
-        'YEARLY' {
-            for ($y = $start.Year; $guard -lt 500; $y += $iv) { $guard++
-                if ($start.Month -eq 2 -and $start.Day -eq 29 -and -not [DateTime]::IsLeapYear($y)) { continue }
-                $w = [datetime]::new($y, $start.Month, $start.Day).Add($tod); if ($w -gt $stop) { break }
-                if (-not (& $emit $w)) { break } }
-        }
-        default { [void]$out.Add($start) }
-    }
-    @($out)
-}
-
-# ---- the busy meetings between $from and $to (local times), from parsed calendar data
-function Get-CalendarMeetings($cal, [datetime]$from, [datetime]$to) {
-    $zones = $cal.Zones
-    $overrides = @{}                                         # moved or cancelled single meetings of a series: uid|original start
-    foreach ($e in $cal.Events) {
-        if (-not $e.RecurrenceId -or -not $e.Uid) { continue }
-        try { $rd = ConvertFrom-IcsDate $e.RecurrenceId $zones; $overrides["$($e.Uid)|$((ConvertTo-LocalTime $rd.Wall $rd).ToString('yyyyMMddHHmm'))"] = $e } catch {}
-    }
-    $list = [System.Collections.ArrayList]::new()
-    $add = {
-        param($e, [datetime]$s, [datetime]$en)
-        if ($e.Status -eq 'CANCELLED' -or $e.Transp -eq 'TRANSPARENT') { return }   # cancelled, or marked "free"
-        $len = ($en - $s).TotalHours
-        if ($len -le 0 -or $len -ge 8) { return }                                   # all-day-ish blocks (out of office...) aren't meetings
-        if ($en -le $from -or $s -ge $to) { return }
-        $t = $(if ($e.Title) { $e.Title } else { 'Meeting' })
-        [void]$list.Add(@{ Start = $s; End = $en; Title = $t; Key = "$($e.Uid)|$($s.ToString('yyyyMMddHHmm'))" })
-    }
-    foreach ($e in $cal.Events) {
-        if (-not $e.Start) { continue }
-        try {
-            $d = ConvertFrom-IcsDate $e.Start $zones
-            if ($d.AllDay) { continue }
-            $dur = $(if ($e.End) { $de = ConvertFrom-IcsDate $e.End $zones; (ConvertTo-LocalTime $de.Wall $de) - (ConvertTo-LocalTime $d.Wall $d) }
-                     elseif ($e.Duration) { ConvertFrom-IcsDuration $e.Duration } else { [TimeSpan]::Zero })
-            if ($e.RecurrenceId) {                                                       # a moved single meeting: shown as itself
-                $s = ConvertTo-LocalTime $d.Wall $d; & $add $e $s ($s + $dur); continue
-            }
-            if (-not $e.RRule) { $s = ConvertTo-LocalTime $d.Wall $d; & $add $e $s ($s + $dur); continue }
-            $ex = @{}
-            foreach ($x in $e.ExDates) { foreach ($v in $x.Value.Split(',')) { try { $xd = ConvertFrom-IcsDate @{ Value = $v; Params = $x.Params } $zones; $ex[(ConvertTo-LocalTime $xd.Wall $xd).ToString('yyyyMMddHHmm')] = 1 } catch {} } }
-            # work in the meeting's own time zone (so a 10:00 meeting stays at 10:00 across summer time), then convert
-            $untilWall = $to.AddDays(2)
-            foreach ($w in Get-RecurrenceWalls $d.Wall $e.RRule $untilWall) {
-                $s = ConvertTo-LocalTime $w $d
-                $k = $s.ToString('yyyyMMddHHmm')
-                if ($ex.ContainsKey($k)) { continue }                                     # one meeting of the series deleted
-                if ($e.Uid -and $overrides.ContainsKey("$($e.Uid)|$k")) { continue }       # moved: its own entry above
-                & $add $e $s ($s + $dur)
-            }
-        } catch { Write-Log "calendar event: $_" }
-    }
-    @($list | Sort-Object { $_.Start })
 }
 
 # ---- what the timer asks
@@ -300,9 +110,11 @@ function Read-CalendarResult($task) {
     $script:CalFetchedAt = [DateTime]::UtcNow; $script:CalStatusBad = $false
     @{ Ok = $true; Text = $script:CalStatus; Count = $n }
 }
+# Still waiting for an answer? (Not for longer than 5 minutes: a laptop that slept halfway never gets one.)
+function Test-CalendarReading { $script:CalTask -and -not $script:CalTask.IsCompleted -and ([DateTime]::UtcNow - $script:CalTaskAt).TotalMinutes -lt 5 }
 function Start-CalendarFetch {
-    if (-not (Test-CalendarOn) -or $script:Headless) { return }
-    if ($script:CalTask -and -not $script:CalTask.IsCompleted) { return }
+    if (-not (Test-CalendarOn) -or $script:Headless -or (Test-CalendarReading)) { return }
+    $script:CalTaskAt = [DateTime]::UtcNow
     try { $script:CalTask = Start-CalendarDownload (ConvertTo-CalendarUrl ([string]$script:S.CalendarUrl)) } catch { Write-Log "calendar fetch: $_" }
 }
 # Picks up a finished read. If it didn't work, Tinop keeps the last copy, tries again later, and Settings says why.

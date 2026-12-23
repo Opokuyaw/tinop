@@ -85,6 +85,12 @@ public static class SubNative {
         return NotificationState() == 6;
     }
 
+    // A time zone name as calendars write it ("Africa/Accra") -> Windows' own name for it, or "" (icu.dll is part of Windows 10 and 11).
+    [DllImport("icu.dll", CharSet = CharSet.Unicode)] private static extern int ucal_getWindowsTimeZoneID(string id, int len, System.Text.StringBuilder name, int max, ref int status);
+    public static string WindowsZone(string id) {
+        try { System.Text.StringBuilder s = new System.Text.StringBuilder(128); int st = 0, n = ucal_getWindowsTimeZoneID(id, id.Length, s, 128, ref st); return n > 0 && st <= 0 ? s.ToString(0, n) : ""; } catch { return ""; }
+    }
+
     // Is something keeping the screen on? A video that's playing does (ES_DISPLAY_REQUIRED). If Windows won't say: true.
     [DllImport("powrprof.dll")] private static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize, out uint state, uint stateSize);
     public static bool ScreenKeptOn() { try { uint s; return CallNtPowerInformation(16, IntPtr.Zero, 0, out s, 4) != 0 || (s & 2) != 0; } catch { return true; } }
@@ -348,6 +354,225 @@ public static class Mark {
             }
             foreach (byte[] p in pngs) w.Write(p);
         }
+    }
+}
+// ---- reading a calendar file (.ics, RFC 5545): its events, and the days a repeating one falls on. (Compiled, because
+// a calendar can hold years of events and Tinop reads it every 15 minutes.) Calendar.ps1 makes meetings out of them.
+public class IcsTime { public string Value = "", Tzid = ""; public bool IsDate; }      // a time as written, its time zone, and whether it's just a day
+public class IcsEvent {
+    public string Uid, Title, Duration, RRule, Status, Transp;
+    public IcsTime Start, End, RecurrenceId;
+    public List<IcsTime> ExDates = new List<IcsTime>();
+}
+public class IcsMeeting { public DateTime Start, End; public string Title, Key; }     // (local times)
+public class IcsFile {
+    static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    public List<IcsEvent> Events = new List<IcsEvent>();
+    public List<string> ZoneNames = new List<string>();                                // every time zone its times mention
+    public string Problem;                                                             // an event that couldn't be read
+    public Dictionary<string, string> Zones = new Dictionary<string, string>();        // the calendar's own time zones and their standard offset ("+0100")
+
+    // Splits "NAME;PARAM=x;PARAM="y:z"" at a character that isn't inside quotes.
+    static List<string> Split(string s, char at) {
+        List<string> o = new List<string>(); int from = 0; bool q = false;
+        for (int i = 0; i < s.Length; i++) { if (s[i] == '"') q = !q; else if (s[i] == at && !q) { o.Add(s.Substring(from, i - from)); from = i + 1; } }
+        o.Add(s.Substring(from)); return o;
+    }
+    IcsTime Time(List<string> head, string value) {
+        IcsTime t = new IcsTime(); t.Value = value.Trim(); t.IsDate = t.Value.Length == 8;
+        for (int i = 1; i < head.Count; i++) {
+            if (head[i].StartsWith("TZID=", StringComparison.OrdinalIgnoreCase)) t.Tzid = head[i].Substring(5).Trim('"');
+            else if (head[i].Equals("VALUE=DATE", StringComparison.OrdinalIgnoreCase)) t.IsDate = true;
+        }
+        if (t.Tzid != "" && !ZoneNames.Contains(t.Tzid)) ZoneNames.Add(t.Tzid);
+        return t;
+    }
+    static string Plain(string v) { return v.Replace("\\n", " ").Replace("\\N", " ").Replace("\\,", ",").Replace("\\;", ";").Replace("\\\\", "\\").Trim(); }
+    public static IcsFile Read(string text) {
+        IcsFile f = new IcsFile(); IcsEvent e = null;
+        bool zone = false; string zoneId = null, zoneOffset = null, part = "";         // part: inside an event's alarm, or a zone's STANDARD / DAYLIGHT
+        text = text.Replace("\r\n", "\n").Replace("\n ", "").Replace("\n\t", "");      // a line starting with a space continues the last
+        foreach (string line in text.Split('\n')) {
+            int colon = -1; bool q = false;
+            for (int i = 0; i < line.Length; i++) { if (line[i] == '"') q = !q; else if (line[i] == ':' && !q) { colon = i; break; } }
+            if (colon < 1) continue;
+            List<string> head = Split(line.Substring(0, colon), ';'); string name = head[0].ToUpperInvariant(), v = line.Substring(colon + 1).TrimEnd('\r');
+            if (name == "BEGIN") {
+                if (v == "VEVENT") { e = new IcsEvent(); part = ""; }
+                else if (v == "VTIMEZONE") { zone = true; zoneId = zoneOffset = null; part = ""; }
+                else if (zone || e != null) part = v;
+            } else if (name == "END") {
+                if (v == "VEVENT") { if (e != null) f.Events.Add(e); e = null; part = ""; }
+                else if (v == "VTIMEZONE") { if (zone && zoneId != null) f.Zones[zoneId] = zoneOffset; zone = false; part = ""; }
+                else part = "";
+            } else if (zone) {
+                if (name == "TZID") zoneId = v; else if (name == "TZOFFSETTO" && part == "STANDARD" && zoneOffset == null) zoneOffset = v;
+            } else if (e != null && part == "") {
+                switch (name) {
+                    case "UID": e.Uid = v; break;
+                    case "SUMMARY": e.Title = Plain(v); break;
+                    case "DTSTART": e.Start = f.Time(head, v); break;
+                    case "DTEND": e.End = f.Time(head, v); break;
+                    case "DURATION": e.Duration = v; break;
+                    case "RRULE": e.RRule = v; break;
+                    case "EXDATE": foreach (string one in v.Split(',')) e.ExDates.Add(f.Time(head, one)); break;
+                    case "RECURRENCE-ID": e.RecurrenceId = f.Time(head, v); break;
+                    case "TRANSP": e.Transp = v.ToUpperInvariant(); break;
+                    case "STATUS": e.Status = v.ToUpperInvariant(); break;
+                }
+            }
+        }
+        return f;
+    }
+
+    // ---- times: as written in the calendar (UTC, in a time zone, or "floating": as it says, here) -> local time on this PC
+    class When { public DateTime Wall; public bool Utc; public TimeZoneInfo Zone; }
+    static When At(IcsTime t, Dictionary<string, TimeZoneInfo> zones) {                // null: no time, or a whole day
+        When w = new When();
+        if (t == null || t.IsDate || t.Value.Length < 15 || !DateTime.TryParseExact(t.Value.Substring(0, 15), "yyyyMMdd'T'HHmmss", Inv, System.Globalization.DateTimeStyles.None, out w.Wall)) return null;
+        w.Utc = t.Value.EndsWith("Z"); if (!w.Utc && t.Tzid != "") zones.TryGetValue(t.Tzid, out w.Zone);
+        return w;
+    }
+    static DateTime Local(DateTime wall, When w) {
+        if (w.Utc) return DateTime.SpecifyKind(wall, DateTimeKind.Utc).ToLocalTime();
+        if (w.Zone == null) return DateTime.SpecifyKind(wall, DateTimeKind.Local);
+        wall = DateTime.SpecifyKind(wall, DateTimeKind.Unspecified);
+        if (w.Zone.IsInvalidTime(wall)) wall = wall.AddHours(1);                       // the hour that is skipped when summer time begins
+        return TimeZoneInfo.ConvertTime(wall, w.Zone, TimeZoneInfo.Local);
+    }
+    static TimeSpan Length(string v) {                                                 // "PT1H30M", "P1D", "P2W"
+        double sec = 0; int n = 0;
+        foreach (char c in v) {
+            if (char.IsDigit(c)) { n = n * 10 + (c - '0'); continue; }
+            sec += n * (c == 'W' ? 604800.0 : c == 'D' ? 86400 : c == 'H' ? 3600 : c == 'M' ? 60 : c == 'S' ? 1 : 0); n = 0;
+        }
+        return TimeSpan.FromSeconds(v.StartsWith("-") ? -sec : sec);
+    }
+    // When a series ends (UNTIL), in the time zone of its own times.
+    static DateTime Until(string rule, When w) {
+        int i = rule.IndexOf("UNTIL=", StringComparison.OrdinalIgnoreCase); DateTime d;
+        if (i < 0) return DateTime.MaxValue;
+        string u = rule.Substring(i + 6); int semi = u.IndexOf(';'); if (semi >= 0) u = u.Substring(0, semi);
+        if (u.Length < 15) return DateTime.TryParseExact(u, "yyyyMMdd", Inv, System.Globalization.DateTimeStyles.None, out d) ? d.AddDays(1).AddSeconds(-1) : DateTime.MaxValue;     // the whole of that day
+        if (!DateTime.TryParseExact(u.Substring(0, 15), "yyyyMMdd'T'HHmmss", Inv, System.Globalization.DateTimeStyles.None, out d)) return DateTime.MaxValue;
+        if (!u.EndsWith("Z") || w.Utc) return d;
+        d = DateTime.SpecifyKind(d, DateTimeKind.Utc);
+        return w.Zone != null ? TimeZoneInfo.ConvertTimeFromUtc(d, w.Zone) : d.ToLocalTime();
+    }
+
+    // ---- the busy meetings between two moments: repeats, exceptions and time zones worked out
+    static string Stamp(DateTime d) { return d.ToString("yyyyMMddHHmm", Inv); }
+    static void Add(List<IcsMeeting> o, IcsEvent e, DateTime start, TimeSpan length, DateTime from, DateTime to) {
+        if (start + length <= from || start >= to) return;
+        IcsMeeting m = new IcsMeeting(); m.Start = start; m.End = start + length; m.Title = string.IsNullOrEmpty(e.Title) ? "Meeting" : e.Title; m.Key = e.Uid + "|" + Stamp(start); o.Add(m);
+    }
+    public List<IcsMeeting> Meetings(DateTime from, DateTime to, Dictionary<string, TimeZoneInfo> zones) {
+        List<IcsMeeting> o = new List<IcsMeeting>(); List<IcsEvent> near = Near(from, to); When w;
+        Dictionary<string, bool> moved = new Dictionary<string, bool>();               // single meetings of a series, moved or cancelled: their first time is off
+        foreach (IcsEvent e in near) if (e.Uid != null && (w = At(e.RecurrenceId, zones)) != null) moved[e.Uid + "|" + Stamp(Local(w.Wall, w))] = true;
+        foreach (IcsEvent e in near) try {
+            if (e.Status == "CANCELLED" || e.Transp == "TRANSPARENT") continue;        // cancelled, or marked "free"
+            When start = At(e.Start, zones), end = At(e.End, zones); if (start == null) continue;       // (whole days aren't meetings)
+            TimeSpan length = end != null ? Local(end.Wall, end) - Local(start.Wall, start) : e.Duration != null ? Length(e.Duration) : TimeSpan.Zero;
+            if (length <= TimeSpan.Zero || length.TotalHours >= 8) continue;           // nor are blocks of most of a day (out of office...)
+            if (e.RRule == null || e.RecurrenceId != null) { Add(o, e, Local(start.Wall, start), length, from, to); continue; }
+            Dictionary<string, bool> gone = new Dictionary<string, bool>();            // days taken out of the series
+            foreach (IcsTime x in e.ExDates) if ((w = At(x, zones)) != null) gone[Stamp(Local(w.Wall, w))] = true;
+            DateTime last = Until(e.RRule, start); if (last > to.AddDays(2)) last = to.AddDays(2);
+            // worked out in the meeting's own time zone, so a 10:00 meeting stays at 10:00 when summer time begins
+            foreach (DateTime wall in Repeats(start.Wall, e.RRule, from.AddDays(-2), last)) {
+                DateTime at = Local(wall, start); string k = Stamp(at);
+                if (!gone.ContainsKey(k) && !(e.Uid != null && moved.ContainsKey(e.Uid + "|" + k))) Add(o, e, at, length, from, to);
+            }
+        } catch (Exception x) { Problem = x.Message; }                                 // (no title: the log is no place for what your meetings are about)
+        o.Sort(delegate(IcsMeeting a, IcsMeeting b) { int c = a.Start.CompareTo(b.Start); return c != 0 ? c : string.CompareOrdinal(a.Title, b.Title); });
+        return o;
+    }
+    // The events that can matter between two moments: most of a calendar is long past. (2 days to spare, for time zones.)
+    List<IcsEvent> Near(DateTime from, DateTime to) {
+        string a = from.AddDays(-2).ToString("yyyyMMdd", Inv), b = to.AddDays(2).ToString("yyyyMMdd", Inv); List<IcsEvent> o = new List<IcsEvent>();
+        foreach (IcsEvent e in Events) {
+            if (e.RecurrenceId != null) { if (Within(e.RecurrenceId, a, b) || Within(e.Start, a, b)) o.Add(e); continue; }     // one moved or cancelled meeting of a series
+            if (e.RRule == null) { if (Within(e.Start, a, b)) o.Add(e); continue; }
+            int u = e.RRule.IndexOf("UNTIL=", StringComparison.OrdinalIgnoreCase);
+            if (u >= 0 && string.CompareOrdinal(e.RRule, u + 6, a, 0, 8) < 0) continue;                                       // a series that has ended
+            if (Within(e.Start, "00000000", b)) o.Add(e);
+        }
+        return o;
+    }
+    static bool Within(IcsTime t, string a, string b) { return t != null && t.Value.Length >= 8 && string.CompareOrdinal(t.Value, 0, a, 0, 8) >= 0 && string.CompareOrdinal(t.Value, 0, b, 0, 8) <= 0; }
+
+    // ---- repeating events: when they start (in their own time zone), from "first" up to "last". COUNT counts from the very start.
+    class NthDay { public int N; public DayOfWeek Day; }                               // "2TU": the 2nd Tuesday; N = 0: every Tuesday
+    static int[] Numbers(Dictionary<string, string> r, string key) {
+        List<int> o = new List<int>(); string v; int n;
+        if (r.TryGetValue(key, out v)) foreach (string s in v.Split(',')) if (int.TryParse(s, System.Globalization.NumberStyles.AllowLeadingSign, Inv, out n)) o.Add(n);
+        return o.ToArray();
+    }
+    static bool WeekDay(string s, out DayOfWeek day) { int i = Array.IndexOf(new string[] { "SU", "MO", "TU", "WE", "TH", "FR", "SA" }, s.Trim().ToUpperInvariant()); day = (DayOfWeek)Math.Max(0, i); return i >= 0; }
+    static bool Has(int[] a, int n) { return Array.IndexOf(a, n) >= 0; }
+    // Is this one of the wanted weekdays? nth / fromEnd: the how-manieth of its kind in the month (or year), counted from the start and from the end.
+    static bool Wanted(List<NthDay> days, DateTime d, int nth, int fromEnd) {
+        foreach (NthDay w in days) if (w.Day == d.DayOfWeek && (w.N == 0 || w.N == nth || w.N == -fromEnd)) return true;
+        return false;
+    }
+    static void AddMonth(List<DateTime> set, int year, int month, int startDay, List<NthDay> days, int[] monthDays) {
+        int len = DateTime.DaysInMonth(year, month);
+        for (int d = 1; d <= len; d++) {
+            DateTime day = new DateTime(year, month, d);
+            bool ok = monthDays.Length > 0 ? Has(monthDays, d) || Has(monthDays, d - len - 1) : days.Count > 0 || d == startDay;
+            if (ok && (days.Count == 0 || Wanted(days, day, (d - 1) / 7 + 1, (len - d) / 7 + 1))) set.Add(day);
+        }
+    }
+    public static List<DateTime> Repeats(DateTime start, string rule, DateTime first, DateTime last) {
+        Dictionary<string, string> r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); List<DateTime> o = new List<DateTime>();
+        foreach (string s in rule.Split(';')) { int i = s.IndexOf('='); if (i > 0) r[s.Substring(0, i).Trim()] = s.Substring(i + 1).Trim(); }
+        string freq; if (!r.TryGetValue("FREQ", out freq)) freq = "";
+        freq = freq.ToUpperInvariant();
+        int[] numbers = Numbers(r, "INTERVAL"), months = Numbers(r, "BYMONTH"), monthDays = Numbers(r, "BYMONTHDAY"), pick = Numbers(r, "BYSETPOS");
+        int every = numbers.Length > 0 ? Math.Max(1, numbers[0]) : 1; numbers = Numbers(r, "COUNT"); int count = numbers.Length > 0 ? numbers[0] : 0, n = 0;
+        List<NthDay> days = new List<NthDay>(); string v; DayOfWeek wd;
+        if (r.TryGetValue("BYDAY", out v)) foreach (string s in v.Split(',')) {
+            string t = s.Trim(); if (t.Length < 2 || !WeekDay(t.Substring(t.Length - 2), out wd)) continue;
+            NthDay w = new NthDay(); w.Day = wd; int.TryParse(t.Substring(0, t.Length - 2), System.Globalization.NumberStyles.AllowLeadingSign, Inv, out w.N); days.Add(w);
+        }
+        DayOfWeek weekStart = DayOfWeek.Monday; if (r.TryGetValue("WKST", out v) && WeekDay(v, out wd)) weekStart = wd;
+        DateTime week = start.Date.AddDays(-(((int)start.DayOfWeek - (int)weekStart + 7) % 7));
+        // every few hours, week numbers, day numbers: hardly ever used for meetings, so just the first one
+        if (Array.IndexOf(new string[] { "DAILY", "WEEKLY", "MONTHLY", "YEARLY" }, freq) < 0 || r.ContainsKey("BYWEEKNO") || r.ContainsKey("BYYEARDAY")) { o.Add(start); return o; }
+        for (long k = 0; k < 60000; k++) {
+            List<DateTime> set = new List<DateTime>(); DateTime from;                  // the days in this day, week, month or year
+            if (freq == "DAILY") {
+                if (k * every > 3000000) break;
+                from = start.Date.AddDays(k * every); int len = DateTime.DaysInMonth(from.Year, from.Month);
+                if ((months.Length == 0 || Has(months, from.Month)) && (monthDays.Length == 0 || Has(monthDays, from.Day) || Has(monthDays, from.Day - len - 1)) && (days.Count == 0 || Wanted(days, from, 0, 0))) set.Add(from);
+            } else if (freq == "WEEKLY") {
+                if (k * every > 400000) break;
+                from = week.AddDays(7 * k * every);
+                for (int i = 0; i < 7; i++) { DateTime d = from.AddDays(i); if ((days.Count == 0 ? d.DayOfWeek == start.DayOfWeek : Wanted(days, d, 0, 0)) && (months.Length == 0 || Has(months, d.Month))) set.Add(d); }
+            } else if (freq == "MONTHLY") {
+                long m = start.Month - 1 + k * every; if (start.Year + m / 12 > 9000) break;
+                from = new DateTime((int)(start.Year + m / 12), (int)(m % 12) + 1, 1);
+                if (months.Length == 0 || Has(months, from.Month)) AddMonth(set, from.Year, from.Month, start.Day, days, monthDays);
+            } else {
+                if (start.Year + k * every > 9000) break;
+                from = new DateTime((int)(start.Year + k * every), 1, 1);
+                if (months.Length == 0 && days.Count > 0 && monthDays.Length == 0) {   // "the 20th Monday of the year", or every Monday
+                    int len = DateTime.IsLeapYear(from.Year) ? 366 : 365;
+                    for (int d = 0; d < len; d++) if (Wanted(days, from.AddDays(d), d / 7 + 1, (len - 1 - d) / 7 + 1)) set.Add(from.AddDays(d));
+                } else for (int m = 1; m <= 12; m++) if (months.Length > 0 ? Has(months, m) : monthDays.Length > 0 || m == start.Month) AddMonth(set, from.Year, m, start.Day, days, monthDays);
+            }
+            if (from > last) break;
+            for (int i = 0; i < set.Count; i++) {
+                if (pick.Length > 0 && !Has(pick, i + 1) && !Has(pick, i - set.Count)) continue;     // "the first of them", "the last of them"
+                DateTime at = set[i].Add(start.TimeOfDay);
+                if (at < start) continue;
+                if (at > last) return o;
+                n++; if (at >= first) o.Add(at);
+                if (count > 0 && n >= count) return o;
+            }
+        }
+        return o;
     }
 }
 // The logo as a live control, so its parts can hop (head first, then the tail, then the dot).
