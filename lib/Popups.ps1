@@ -21,7 +21,7 @@ function Send-ScreenReaderNote($ctl, [string]$text) {
 function Show-Toast([string]$title, [string]$text, [int]$seconds = 7, [switch]$ByItself) {
     if ($ByItself -and (Test-QuietNow)) { return }
     $seconds = Get-ToastSeconds $title $text $seconds
-    if ($script:Headless) { $script:LastToast = $title; $script:LastToastSeconds = $seconds; return }
+    if ($script:Headless) { $script:LastToast = $title; $script:LastToastText = $text; $script:LastToastSeconds = $seconds; return }
     try {
         if ($script:ToastForm) { $script:ToastForm.Close(); $script:ToastForm.Dispose(); $script:ToastForm = $null }
         $f = [QuietForm]::new()

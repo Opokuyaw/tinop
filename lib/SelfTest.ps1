@@ -865,6 +865,34 @@ $script:S.ActiveHoursOn = $true; $script:S.ActiveStart = (Get-Date).AddHours(-2)
 Step-Tick 2; Assert ($script:LastToast -eq '') 'your hours end during Do not disturb: the summary of the day waits...'
 $script:FakeDnd = $false; Step-Tick; Assert ($script:LastToast -eq "That's it for today") '...and then comes'; $script:Stats = $keepStats; & $usual
 
+# on a call, presenting or in a full-screen app: the small notes that come by themselves wait too, and so do their sounds
+& $usual; $realSfx = ${function:Play-Sfx}; ${function:Play-Sfx} = { param([string]$name) $script:Sounds += "$name " }; $script:Sounds = ''; $script:LastToast = ''
+$script:FakeBusy = 'call:Zoom'; $script:PausedUntil = (Get-Date).AddSeconds(50); $script:PauseWarned = $false; Step-Tick
+Assert ($script:LastToast -eq '' -and $script:Sounds -eq '') "no 'turns back on in 1 minute' during a call ('$($script:LastToast)', $($script:Sounds))"
+$script:FakeBusy = ''; Step-Tick; Assert ($script:LastToast -eq 'Tinop turns back on in 1 minute') 'the call ends in time: then it comes'
+$script:PauseWarned = $false; $script:LastToast = ''; $script:PausedUntil = (Get-Date).AddSeconds(8); Step-Tick; Assert ($script:LastToast -eq '') 'but not when only seconds are left: that is no minute'
+$script:FakeBusy = 'call:Zoom'; $script:Sounds = ''; $script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick 600
+Assert (-not $script:PausedUntil -and $script:SatSeconds -ge 599 -and $script:LastToast -eq '' -and $script:Sounds -eq '') "during a call Tinop turns back on without a word ('$($script:LastToast)', $($script:Sounds))"
+$script:FakeBusy = ''; Step-Tick
+Assert ($script:LastToast -eq 'Tinop is back on' -and $script:LastToastText -eq 'Next stand-up in 20 min.' -and $script:Sounds -eq 'backon ') "and says so after it, with the time that is left ('$($script:LastToastText)', $($script:Sounds))"
+$script:LastToast = ''; Step-Tick 3; Assert ($script:LastToast -eq '') 'once'
+& $usual; $script:FakeBusy = 'call:Zoom'; $script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick; $script:SatSeconds = 2400; Step-Tick; $script:FakeBusy = ''; Step-Tick 3
+Assert ($script:LastToast -eq '' -and $script:Phase -eq 'Warning') "after a call longer than your interval the heads-up comes, without that note on top ('$($script:LastToast)', $($script:Phase))"
+& $usual; $script:FakeBusy = 'call:Zoom'; $script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick; Set-Pause 60; $script:LastToast = ''; $script:FakeBusy = ''; Step-Tick 2; Clear-Pause; $script:LastToast = ''; Step-Tick 2
+Assert ($script:LastToast -eq '') 'turned off again during the call, and on by yourself: nothing left over to say'
+& $usual; $script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick; Assert ($script:LastToast -eq 'Tinop is back on' -and $script:LastToastText -eq 'Next stand-up in 30 min.') 'no call: said at once, as before'
+& $usual; $script:LastToast = ''; $realMeet = ${function:Get-CurrentMeeting}; ${function:Get-CurrentMeeting} = { @{ Title = 'Planning' } }; $script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick 2; ${function:Get-CurrentMeeting} = $realMeet
+Assert ($script:LastToast -eq '') 'a meeting in your calendar counts as well'
+& $usual; $script:S.HoldWhenBusy = $false; $script:FakeBusy = 'call:Zoom'; $script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick; Assert ($script:LastToast -eq 'Tinop is back on') 'unless you told Tinop not to wait for calls'
+& $usual; $keepStats = $script:Stats; $script:Stats = @{}; $d9 = Get-StatDay (Get-Date).ToString('yyyy-MM-dd'); $d9.Sat = 485; $script:S.EndOfDayOn = $true; $script:S.EndOfDayHours = 8
+$script:LastToast = ''; $script:Sounds = ''; $script:FakeBusy = 'present'; Step-Tick 2; Assert ($script:LastToast -eq '' -and $script:Sounds -eq '' -and $d9.Wrapped -eq 0) "the end-of-day note waits until you are done presenting ('$($script:LastToast)', $($script:Sounds))"
+$script:FakeBusy = ''; Step-Tick; Assert ($script:LastToast -like "That's 8h*" -and $script:Sounds -eq 'ding ') '...and then comes'
+$d9.Wrapped = 0; $script:LastToast = ''; $script:SatSeconds = 100; $script:FakeBusy = 'fullscreen'; $script:S.ActiveHoursOn = $true; $script:S.ActiveStart = (Get-Date).AddHours(-2).ToString('HH:mm'); $script:S.ActiveEnd = (Get-Date).AddMinutes(-1).ToString('HH:mm')
+Step-Tick 2; Assert ($script:LastToast -eq '') 'your hours end during a full-screen film: so does the summary of the day'
+$script:FakeBusy = ''; Step-Tick; Assert ($script:LastToast -eq "That's it for today") '...which comes after it'; $script:Stats = $keepStats; & $usual
+$script:Update = @{ Version = '9.9.9'; Url = 'x' }; $script:UpdateTold = $null; $script:LastToast = ''; $script:FakeBusy = 'present'; Show-UpdateNote; Assert ($script:LastToast -eq '') 'a newer Tinop does not pop up while you present'
+$script:FakeBusy = ''; Show-UpdateNote; Assert ($script:LastToast -like 'Tinop 9.9.9*') 'but after it'; $script:Update = $null; ${function:Play-Sfx} = $realSfx; $script:LastToast = ''; & $usual
+
 # the streak: a day off does not end it
 $keepStats = $script:Stats; $script:Stats = @{}
 $had = { param([int]$ago, [int]$done, [double]$sat = 300, [int]$skipped = 0) $d = New-StatDay; $d.Done = $done; $d.Sat = $sat; $d.Skipped = $skipped; $script:Stats[(Get-Date).Date.AddDays(-$ago).ToString('yyyy-MM-dd')] = $d }

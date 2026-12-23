@@ -68,11 +68,11 @@ function Receive-UpdateCheck {
     Show-UpdateNote -Manual:$manual
     Update-Tray
 }
-# Tells you about a newer Tinop, once for each version (after Do not disturb). When you asked, it always answers.
+# Tells you about a newer Tinop, once for each version (after a call or Do not disturb). When you asked, it always answers.
 function Show-UpdateNote([switch]$Manual) {
     $u = $script:Update
     if (-not $u) { if ($Manual) { Show-Toast 'You have the latest Tinop' "Version $TinopVersion." 6 }; return }
-    if (-not $Manual -and ($script:UpdateTold -eq $u.Version -or (Test-QuietNow))) { return }
+    if (-not $Manual -and ($script:UpdateTold -eq $u.Version -or (Test-NoteWaits))) { return }
     $script:UpdateTold = $u.Version
     Show-Toast "Tinop $($u.Version) is available" ('You have {0}. Right-click the Tinop icon and choose "Get Tinop {1}..." to download it.' -f $TinopVersion, $u.Version) 12
 }
@@ -88,7 +88,7 @@ function Start-UpdateTimer {
     $script:UpdateTimer.add_Tick({
         try {
             if ($script:UpdateTask) { Receive-UpdateCheck; return }
-            Show-UpdateNote                                       # (one that had to wait for Do not disturb)
+            Show-UpdateNote                                       # (one that had to wait)
             $script:UpdateMinutes++
             if ($script:UpdateMinutes % 60 -eq 2) { Start-UpdateCheck }
         } catch { Write-Log "updates: $_" }

@@ -51,6 +51,16 @@ function Test-QuietNow {
     }
     $script:DndLast
 }
+# What holds a break back right now, if Tinop is set to wait for it: a call, presenting, a full-screen app (see
+# Get-BusyReason) or a meeting in your calendar ('meeting:<title>'). '' when you're free.
+function Get-HoldReason {
+    if (-not $script:S.HoldWhenBusy) { return '' }
+    $busy = Get-BusyReason
+    if (-not $busy) { $m = Get-CurrentMeeting; if ($m) { $busy = 'meeting:' + $m.Title } }
+    $busy
+}
+# The small notes that come by themselves, and their sounds, wait for the same things, and for Do not disturb.
+function Test-NoteWaits { (Test-QuietNow) -or [bool](Get-HoldReason) }
 function Get-Remaining { [Math]::Max(0.0, $script:TargetSeconds - $script:SatSeconds) }
 function Format-Clock([double]$sec) {
     $s = [int][Math]::Ceiling([Math]::Max(0, $sec))
@@ -113,6 +123,7 @@ function Reset-Cycle {
     $script:SnoozesUsed = 0
     $script:TipShown = $false
     $script:HeldFor = ''
+    $script:BackOnDue = $false                                        # "Tinop is back on" still has to be said
     $script:PulledMeeting = $null
     $script:NaturalTaken = $false; $script:LastFg = $null
     $script:EyeSat = 0.0                                              # a stand-up break rests your eyes too
@@ -133,13 +144,14 @@ function Get-DaySummary {
 function Test-EndOfDay([switch]$HoursOver) {
     if (-not $script:S.EndOfDayOn) { return }
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
-    if ([int]$day.Wrapped -gt 0 -or (Test-QuietNow)) { return }        # (Do not disturb: it waits until that's off)
+    if ([int]$day.Wrapped -gt 0) { return }
     if ($HoursOver) {
         if ($day.Sat -lt 30) { return }                               # barely used the PC today: nothing to sum up
         $title = 'That''s it for today'; $lead = 'Your reminders are done for the day. '
     } elseif ($day.Sat -ge [double]$script:S.EndOfDayHours * 60) {
         $title = 'That''s {0} at your desk today' -f (Format-Duration $day.Sat); $lead = 'Time to wrap up? '
     } else { return }
+    if (Test-NoteWaits) { return }                                    # it comes after your call, or Do not disturb
     $day.Wrapped = 1; Save-Stats
     Show-Toast $title ($lead + 'Today: ' + (Get-DaySummary)) 15
     Play-Soft
@@ -191,7 +203,7 @@ function Invoke-Tick {
     if ($script:PausedUntil) {
         $left = ($script:PausedUntil - (Get-Date)).TotalSeconds
         if ($left -gt 0) {
-            if (-not $script:PauseWarned -and $left -le 60) {
+            if (-not $script:PauseWarned -and $left -le 60 -and $left -gt 20 -and -not (Get-HoldReason)) {      # (not during a call: "back on" comes after it)
                 $script:PauseWarned = $true
                 Show-Toast 'Tinop turns back on in 1 minute' ('The time you set ({0}) is almost here.' -f $script:PausedUntil.ToString('t')) -ByItself
                 Play-Soft
@@ -203,12 +215,18 @@ function Invoke-Tick {
         Save-State
         $script:SessionsSinceLong = 0
         Reset-Cycle
-        Show-Toast 'Tinop is back on' ('Next stand-up in {0} min.' -f $script:S.IntervalMinutes) -ByItself
-        Play-Sfx 'backon'
+        $script:BackOnDue = $true
+    }
+    if ($script:BackOnDue -and -not (Get-HoldReason)) {                 # said at once, or after your call
+        $script:BackOnDue = $false
+        if (-not $script:HeldFor) {                                     # (a break that waited too says enough: its heads-up is next)
+            Show-Toast 'Tinop is back on' ('Next stand-up in {0} min.' -f [int][Math]::Ceiling((Get-Remaining) / 60)) -ByItself
+            Play-Sfx 'backon'
+        }
     }
     if (-not (Test-ActiveHours)) {
         if ($script:SatSeconds -gt 0) { Reset-Cycle; $script:HoursEnded = $true }                        # your hours just ended: the day's summary,
-        if ($script:HoursEnded -and -not (Test-QuietNow)) { $script:HoursEnded = $false; Test-EndOfDay -HoursOver }     # once you may be disturbed
+        if ($script:HoursEnded -and -not (Test-NoteWaits)) { $script:HoursEnded = $false; Test-EndOfDay -HoursOver }     # once you may be disturbed
         $script:SessionsSinceLong = 0
         $script:MusicArmed = $true
         Update-Tray; return
@@ -270,9 +288,8 @@ function Invoke-Tick {
     # On a call, presenting or full screen when a break is near? Hold it (and its heads-up) until you're done.
     # The break stays just out of reach, so once you're free the heads-up counts down in full before it starts.
     $lead = [Math]::Max([double]$script:S.WarnSeconds, 30)
-    if ($script:S.HoldWhenBusy -and $rem -le $lead + 2) {
-        $busy = Get-BusyReason
-        if (-not $busy) { $m = Get-CurrentMeeting; if ($m) { $busy = 'meeting:' + $m.Title } }   # a meeting in your calendar
+    if ($rem -le $lead + 2) {
+        $busy = Get-HoldReason
         if ($busy) {
             $script:HeldFor = $busy
             if ($script:Phase -eq 'Warning') { Hide-Warning; $script:Phase = 'Sitting' }
