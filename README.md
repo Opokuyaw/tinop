@@ -18,10 +18,10 @@ A small, free app for Windows 10 and 11 that lives by the clock, stays quiet whi
 - **Makes the break count.** A calm full-screen break, on every monitor, tells you exactly what to do ("Do 10 calf raises"). Its timer pauses while you go back to work in another app, and one break after another works a different part of the body. Every few breaks, a longer rest.
 - **Waits when you're busy.** Breaks hold while you're on a call, presenting or in a full-screen app, and start once you're free. With Windows' Do not disturb on, Tinop keeps quiet.
 - **Plans around your calendar.** Paste your calendar's private link (Google, Outlook or iCloud) and breaks come before meetings, never during them.
-- **Looks after your music.** Videos pause for the break while your music keeps playing (or pauses too, if you prefer). Focus music can start your playlist when you get back to work, and never restarts music you paused yourself.
+- **Looks after your music.** Videos pause for the break while your music keeps playing (or pauses too, if you prefer). Focus music can start your playlist when your laptop starts, or each time you get back to work, and never restarts music you paused yourself.
 - **Shows your week.** Left-click the icon for breaks done, time moving, your streak and a day-by-day chart, plus today's goal, time sitting, your longest stretch and one suggestion.
 - **Helps with the small habits.** Count glasses of water, rest your eyes every 20 minutes, switch between sitting and standing at a standing desk, and get a nudge to wrap up after a long day. All optional.
-- **Stays out of the way.** Ctrl+Alt+B for a break now and Ctrl+Alt+S to snooze, from any app (change them in Settings > Habits; on keyboards where Ctrl+Alt types letters, Tinop adds Shift so they never get in the way), and a less-motion option that follows Windows' animation setting.
+- **Stays out of the way.** Ctrl+Alt+B for a break now and Ctrl+Alt+S to snooze, from any app (change them in Settings > Habits; if they type a letter on your keyboard, or another app already has them, Tinop adds Shift), and a less-motion option that follows Windows' animation setting.
 - **Works for everyone.** The break screen works from the keyboard (S to snooze, K to skip, W for water), Settings and Your week do too, screen readers hear the notes and the heads-up, the dark look steps aside for Windows' high contrast, and text follows Windows' Text size setting.
 
 <p align="center">

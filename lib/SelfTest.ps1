@@ -955,7 +955,7 @@ $script:FakeWithWindows = $true; $script:FakeDnd = $true; $r1 = (Get-StartNote).
 $r2 = (Get-StartNote).Text; $script:KeysTold = ''; Read-State; $r3 = (Get-StartNote).Text
 Assert ($r1 -notlike '*another app*' -and $r2 -like '*Ctrl+Alt+B is already used by another app, so Tinop uses Ctrl+Alt+Shift+B for a break now.*') "the note at start says so ('$r2')"
 Assert ($r3 -eq (Get-StartNote).Text -and $r3 -notlike '*another app*' -and $r3 -like 'I will remind you*') 'once, also after a restart (and not in a note you never got to see)'
-Show-Settings -NoShow; Assert ($script:SetCtl.HkNote.Text -like '*Ctrl+Alt+B is already used by another app, so Tinop uses Ctrl+Alt+Shift+B for a break now*') "Settings says so too ('$($script:SetCtl.HkNote.Text)')"
+Show-Settings -NoShow; Assert ($script:SetCtl.HkNote.Text -like '*Ctrl+Alt+B is already used by another app, so Tinop uses Ctrl+Alt+Shift+B for a break now.') "Settings says so too ('$($script:SetCtl.HkNote.Text)')"
 $script:FakeTaken = @('Ctrl+Alt+B', 'Ctrl+Alt+Shift+B'); Start-HotKeys; $r1 = (Get-StartNote).Text
 Assert ((Get-HotKeyText 1) -eq '' -and $script:HotKeyPlan[0].Note -like '*Pick other keys for a break now') 'taken with Shift too: no shortcut, and Settings asks for other keys'
 $script:S.HotKeySnooze = 'Ctrl+Alt+Shift+B'; $script:FakeTaken = @('Ctrl+Alt+B'); Start-HotKeys; Assert ((Get-HotKeyText 1) -eq '' -and (Get-HotKeyText 2) -eq 'Ctrl+Alt+Shift+B') 'never the keys you chose for something else'

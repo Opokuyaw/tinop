@@ -616,7 +616,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
                 else { $notes += @($script:HotKeyPlan | Where-Object { $_.Taken -and $p.Use -and $_.Taken -eq $p.Use.Text -and $_.Id -eq $p.Id } | ForEach-Object { $_.Note }) }     # (another app has them)
             }
         }
-        $cc.HkNote.Text = (@('Click a box, then press the keys you want. Backspace clears it.') + $notes) -join "`n"
+        $cc.HkNote.Text = (@('Click a box, then press the keys you want. Backspace clears it.') + @($notes | ForEach-Object { "$_." })) -join "`n"
     }
     $c.HotKeys.add_CheckedChanged({ & $script:SyncHotKeys })
     $mText = 'Less motion: no drifting lights, particles, hopping or confetti'
