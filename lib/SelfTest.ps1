@@ -808,6 +808,18 @@ Assert (-not $script:CloseReason) '(that can still be called off)'
 [void](& $tell 0x16 1); Assert ($script:CloseReason -like 'Windows*' -and (& $logText) -like '*closed: Windows*') 'and when it really does, the log says why Tinop closed'
 $script:SessionEnd.DestroyHandle(); $script:CloseReason = ''; $script:RestartWanted = $false; $script:Stats = $keepStats; Save-Stats; $script:ErrorTimes = @(); Reset-Cycle
 
+# the starter, Tinop.vbs: started by a 32-bit program (the setup file is one), Tinop still runs in 64-bit PowerShell. In a
+# 32-bit one Windows gives out the wrong "Program Files" folder, and Tinop wouldn't find your music app.
+if (Test-Path "$env:SystemRoot\SysWOW64\wscript.exe") {      # (not there on a 32-bit Windows)
+    $ran = foreach ($from in 'System32', 'SysWOW64') {
+        $d = Join-Path $DataDir "a & b $from"; [void](New-Item -ItemType Directory $d -Force); Copy-Item $Launcher $d
+        [IO.File]::WriteAllText("$d\Tinop.ps1", '[IO.File]::WriteAllText("$PSScriptRoot\bits.tmp", [IntPtr]::Size * 8); Rename-Item "$PSScriptRoot\bits.tmp" bits.txt')
+        Start-Process "$env:SystemRoot\$from\wscript.exe" "`"$d\Tinop.vbs`""; "$d\bits.txt"
+    }
+    $is = foreach ($f in $ran) { for ($i = 0; $i -lt 300 -and -not (Test-Path $f); $i++) { Start-Sleep -Milliseconds 100 }; if (Test-Path $f) { [IO.File]::ReadAllText($f) } else { 'not started' } }
+    Assert (($is -join ', ') -eq '64, 64') "Tinop runs in 64-bit PowerShell, also when a 32-bit program starts it ($($is -join ', '))"
+}
+
 # the PC's clock put back (by hand, or by Windows): nothing waits until it has caught up again
 $usual = { foreach ($dk in @($script:Defaults.Keys)) { $script:S[$dk] = $script:Defaults[$dk] }; $script:FakeIdle = 0; $script:FakeBusy = ''; $script:FakeDnd = $false; $script:FakeWatching = $false; $script:ThereAt = [DateTime]::MinValue; $script:PausedUntil = $null; $script:Phase = 'Sitting'; Reset-Cycle }
 & $usual; $script:SatSeconds = 600; $script:BusyAt = [DateTime]::UtcNow.AddHours(1); $script:CalFetchedAt = [DateTime]::UtcNow.AddMinutes(55); $script:DndAt = [DateTime]::MinValue
