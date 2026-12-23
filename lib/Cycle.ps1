@@ -166,10 +166,22 @@ function Update-Posture([double]$sec, [double]$rem) {
     Play-Soft
 }
 
+# Moments Tinop remembers: "last looked at", "close this at". When the PC's clock is put back they all lie ahead, and
+# everything would wait until the clock has caught up again. So they are put back with it.
+$script:Moments = @('BusyAt', 'DndAt', 'MotionAt', 'WatchingAt', 'MediaWatchAt', 'MediaActAt', 'YtMusicAppAt', 'StatsSavedAt', 'CalExpandedAt', 'CalFetchedAt', 'ErrorToldAt', 'TinopStartedAt',
+    'ToastShownAt', 'ToastHideAt', 'WarnSlideStart', 'BreakShownAt', 'BreakDoneAt', 'BreakFadeOutAt', 'EyeEndAt')
+function Move-Moments([double]$sec) {
+    foreach ($n in $script:Moments) {
+        $v = (Get-Variable -Name $n -Scope Script -ErrorAction SilentlyContinue).Value
+        if ($v -is [DateTime] -and $v.Year -gt 2000) { Set-Variable -Name $n -Scope Script -Value $v.AddSeconds($sec) }
+    }
+}
+
 function Invoke-Tick {
     $now = [DateTime]::UtcNow
     $delta = ($now - $script:LastTick).TotalSeconds
     $script:LastTick = $now
+    if ($delta -lt 0) { Move-Moments ($delta - 1); $delta = 1 }     # the clock was put back: carry on as if it hadn't been
 
     Close-StuckWindows
     if ($script:S.FocusMusicOn) { try { Watch-Music } catch {} }   # notices when you pause your music yourself
@@ -181,7 +193,7 @@ function Invoke-Tick {
         if ($left -gt 0) {
             if (-not $script:PauseWarned -and $left -le 60) {
                 $script:PauseWarned = $true
-                Show-Toast 'Tinop turns back on in 1 minute' ('The time you set ({0}) is almost here.' -f $script:PausedUntil.ToString('t'))
+                Show-Toast 'Tinop turns back on in 1 minute' ('The time you set ({0}) is almost here.' -f $script:PausedUntil.ToString('t')) -ByItself
                 Play-Soft
             }
             $script:MusicArmed = $true
@@ -191,20 +203,22 @@ function Invoke-Tick {
         Save-State
         $script:SessionsSinceLong = 0
         Reset-Cycle
-        Show-Toast 'Tinop is back on' ('Next stand-up in {0} min.' -f $script:S.IntervalMinutes)
+        Show-Toast 'Tinop is back on' ('Next stand-up in {0} min.' -f $script:S.IntervalMinutes) -ByItself
         Play-Sfx 'backon'
     }
     if (-not (Test-ActiveHours)) {
-        if ($script:SatSeconds -gt 0) { Reset-Cycle; Test-EndOfDay -HoursOver }   # your hours just ended: the day's summary
+        if ($script:SatSeconds -gt 0) { Reset-Cycle; $script:HoursEnded = $true }                        # your hours just ended: the day's summary,
+        if ($script:HoursEnded -and -not (Test-QuietNow)) { $script:HoursEnded = $false; Test-EndOfDay -HoursOver }     # once you may be disturbed
         $script:SessionsSinceLong = 0
         $script:MusicArmed = $true
         Update-Tray; return
     }
+    $script:HoursEnded = $false
     # Away from the keyboard long enough? That counts as a break - start fresh.
     $idle = Get-IdleSeconds
     $away = $idle -ge [double]$script:S.IdleResetMinutes * 60
-    # in a call or watching something full screen you're still sitting there, even without touching the keyboard
-    if ($away -and (Get-BusyReason)) { $away = $false }
+    # in a call or watching something you're still sitting there, even without touching the keyboard
+    if ($away -and ((Get-BusyReason) -or (Test-Watching $idle))) { $away = $false }
     if ($away) {
         Register-Rest $idle
         $script:MusicArmed = $true
@@ -270,14 +284,14 @@ function Invoke-Tick {
     # eyes: every 20 minutes (or as set), 20 seconds looking far away - not near a stand-up break, not when busy
     if ($script:S.EyeBreaksOn) {
         $script:EyeSat += [Math]::Min($delta, 5)
-        if ($script:EyeEndAt -and (Get-Date) -ge $script:EyeEndAt) { $script:EyeEndAt = $null; Play-Soft }   # 20 seconds up: a soft sound, back to it
+        if ($script:EyeEndAt -and $now -ge $script:EyeEndAt) { $script:EyeEndAt = $null; Play-Soft }   # 20 seconds up: a soft sound, back to it
         if ($script:EyeSat -ge [double]$script:S.EyeMinutes * 60 -and $script:Phase -eq 'Sitting' -and $rem -gt [double]$script:S.WarnSeconds + 120) {
             $script:EyeSat = 0.0
             if (-not (Get-BusyReason) -and -not (Get-CurrentMeeting) -and -not (Test-QuietNow)) {
                 Add-Stat 'Eye'
                 Show-Toast 'Rest your eyes' 'Look at something far away - about 6 metres (20 feet) - for 20 seconds. I''ll chime when it''s time.' 20
                 Play-Soft
-                $script:EyeEndAt = (Get-Date).AddSeconds(20)
+                $script:EyeEndAt = $now.AddSeconds(20)
             }
         }
     }
@@ -348,9 +362,10 @@ function Get-StartNote {
         $next = $(if ($script:PausedUntil) { 'Tinop is off until ' + (Format-When $script:PausedUntil) + '.' } else { 'Next stand-up in {0} min.' -f $script:S.IntervalMinutes })
         return @{ Title = $n[0].Title; Text = $n[0].Text + $more + ' ' + $next; Seconds = 20 }
     }
-    if ($script:Restarted) { return @{ Title = 'Tinop had a problem and started again'; Text = 'Next stand-up in {0} min. What went wrong is written down in error.log.' -f $script:S.IntervalMinutes; Seconds = 10 } }
-    if ($script:PausedUntil) { return @{ Title = 'Tinop is off until ' + (Format-When $script:PausedUntil); Text = 'It will turn back on by itself. Right-click the icon near the clock to turn it on sooner.'; Seconds = 7 } }
-    @{ Title = 'Tinop is on'; Text = 'I will remind you to stand every {0} min. Right-click the icon near the clock for options.' -f $script:S.IntervalMinutes; Seconds = 7 }
+    if ($script:Restarted) { return @{ Title = 'Tinop had a problem and started again'; Text = 'Next stand-up in {0} min. What went wrong is written down in error.log.' -f $script:S.IntervalMinutes; Seconds = 10; ByItself = $true } }
+    $auto = Test-StartedWithWindows                       # (you didn't start it yourself just now)
+    if ($script:PausedUntil) { return @{ Title = 'Tinop is off until ' + (Format-When $script:PausedUntil); Text = 'It will turn back on by itself. Right-click the icon near the clock to turn it on sooner.'; Seconds = 7; ByItself = $auto } }
+    @{ Title = 'Tinop is on'; Text = 'I will remind you to stand every {0} min. Right-click the icon near the clock for options.' -f $script:S.IntervalMinutes; Seconds = 7; ByItself = $auto }
 }
 function Set-PauseUntil([datetime]$until) {
     if ($script:Phase -eq 'Break') { return }

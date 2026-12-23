@@ -105,7 +105,7 @@ try {
     })
     $script:Clock.Start()
     $hello = Get-StartNote
-    Show-Toast $hello.Title $hello.Text $hello.Seconds
+    Show-Toast $hello.Title $hello.Text $hello.Seconds -ByItself:([bool]$hello.ByItself)
 
     $warm = [System.Windows.Forms.Timer]::new(); $warm.Interval = 4000
     $warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })

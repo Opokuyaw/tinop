@@ -17,7 +17,9 @@ function Get-ToastSeconds([string]$title, [string]$text, [int]$seconds) {
 function Send-ScreenReaderNote($ctl, [string]$text) {
     try { [void]$ctl.AccessibilityObject.RaiseAutomationNotification([System.Windows.Forms.Automation.AutomationNotificationKind]::Other, [System.Windows.Forms.Automation.AutomationNotificationProcessing]::ImportantMostRecent, $text) } catch {}
 }
-function Show-Toast([string]$title, [string]$text, [int]$seconds = 7) {
+# -ByItself: nothing you did asked for this note, so it stays away during Do not disturb.
+function Show-Toast([string]$title, [string]$text, [int]$seconds = 7, [switch]$ByItself) {
+    if ($ByItself -and (Test-QuietNow)) { return }
     $seconds = Get-ToastSeconds $title $text $seconds
     if ($script:Headless) { $script:LastToast = $title; $script:LastToastSeconds = $seconds; return }
     try {

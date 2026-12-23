@@ -372,7 +372,7 @@ function New-BreakWindow($scr, $accent, $accent2, $activity) {
     # for screen readers: the window says what the break is, and status changes are read out
     try { [System.Windows.Automation.AutomationProperties]::SetName($win, 'Tinop break: ' + $activity.T); [System.Windows.Automation.AutomationProperties]::SetLiveSetting($ui.Status, 'Polite') } catch {}
     $ui.Tip.Text = Get-NextTip
-    $ui.TipAt = Get-Date
+    $ui.TipAt = [DateTime]::UtcNow
     try { Set-SteadyText $ui } catch { Write-Log "break text room: $_" }
 
     # size the window to the screen (WPF works in 96-dpi units)
@@ -489,6 +489,89 @@ function Invoke-WarmUp {
     } catch { Write-Log "warm-up: $_" }
 }
 
+# A dark window over a whole screen that only Tinop itself can close.
+function New-DimScreen($bounds) {
+    $f = [System.Windows.Forms.Form]::new()
+    $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.Bounds = $bounds
+    $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.BackColor = $C_Bg; $f.ForeColor = $C_Text
+    $f.Opacity = 0.0; $f.Text = 'Tinop'
+    $f.add_FormClosing({
+        param($s, $e)
+        if (-not $script:AllowBreakClose -and $e.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing) { $e.Cancel = $true }
+    })
+    $f
+}
+# The break in its plainest form, for when the animated window can't open (a graphics problem, say).
+function New-PlainBreak($bounds, $activity) {
+    $f = New-DimScreen $bounds
+    $w = [Math]::Max(200, [int]($bounds.Width * 0.8))
+    $p = @{ Form = $f; Title = New-Label 'Time ketch, Tinop!' (Fnt 34 'Bold') $C_Text $w; Text = New-Label $activity.T (Fnt 16) $C_Muted $w; Clock = New-Label (Format-Clock $script:BreakLeft) (Fnt 60 'Bold') $script:Accents[0]; Status = New-Label $script:BreakStatusLines[0] (Fnt 12) $C_Muted $w
+        Buttons = [System.Windows.Forms.FlowLayoutPanel]::new(); Snooze = New-FlatButton (Get-SnoozeText) $C_Panel $C_Text 12; Skip = New-FlatButton 'Skip this break' $C_Panel $C_Text 12 }
+    $p.Buttons.AutoSize = $true; $p.Buttons.AutoSizeMode = 'GrowAndShrink'; $p.Buttons.Anchor = 'None'; $p.Buttons.WrapContents = $false
+    $p.Buttons.Controls.Add($p.Snooze); $p.Buttons.Controls.Add($p.Skip)
+    $p.Snooze.add_Click({ Invoke-Snooze }); $p.Skip.add_Click({ Invoke-Skip })
+    $t = [System.Windows.Forms.TableLayoutPanel]::new(); $t.Dock = 'Fill'; $t.ColumnCount = 1; $t.BackColor = $C_Bg
+    [void]$t.ColumnStyles.Add([System.Windows.Forms.ColumnStyle]::new('Percent', 100))
+    [void]$t.RowStyles.Add([System.Windows.Forms.RowStyle]::new('Percent', 50))                     # (room above and below: the rest sits in the middle)
+    $row = 1
+    foreach ($c in $p.Title, $p.Text, $p.Clock, $p.Status, $p.Buttons) {
+        $c.Margin = [System.Windows.Forms.Padding]::new((Px 10))
+        [void]$t.RowStyles.Add([System.Windows.Forms.RowStyle]::new('AutoSize')); $t.Controls.Add($c, 0, $row); $row++
+    }
+    [void]$t.RowStyles.Add([System.Windows.Forms.RowStyle]::new('Percent', 50)); $t.RowCount = $row + 1
+    $f.Controls.Add($t)
+    $p
+}
+# Opens the break on your screens. True if the main one shows it; if its animated window can't open, a plain one does.
+function Open-BreakScreens($accent, $activity) {
+    if ($script:Headless) { return $true }
+    $main = [System.Windows.Forms.Screen]::PrimaryScreen
+    foreach ($scr in [System.Windows.Forms.Screen]::AllScreens) {
+        # the full break on the main screen, and on the others too unless you've chosen a dimmed screen there
+        if ($scr.Primary -or $script:S.BreakAllScreens) {
+            try {
+                $u = New-BreakWindow $scr $accent (Mix-Color $accent ([System.Drawing.Color]::White) 0.5) $activity
+                if ($script:BreakIsLong) { $u.Kicker.Text = 'LONGER BREAK  -  {0} MIN' -f $script:S.LongBreakMinutes }
+                if ($scr.Primary) { $script:BreakUI = $u } else { [void]$script:BreakMirrors.Add($u) }
+                continue
+            }
+            catch { Write-Log ('break window: ' + $_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage); if ($scr.Primary) { continue } }
+        }
+        $f = New-DimScreen $scr.Bounds
+        $l = New-Label 'Stand up! Your break is on the main screen.' (Fnt 22 'Bold') $C_Muted
+        $l.Dock = 'Fill'; $l.AutoSize = $false
+        $f.Controls.Add($l)
+        [void]$script:BreakForms.Add($f)
+    }
+    foreach ($f in $script:BreakForms) { $f.Show() }
+    if (Get-BreakUIs) {
+        Update-Break 0
+        Set-RingProgress 0
+        foreach ($u in @($script:BreakMirrors) + @($script:BreakUI)) {      # the main screen's last, so it has the focus
+            if (-not $u) { continue }
+            try {
+                try { [System.Windows.Forms.Integration.ElementHost]::EnableModelessKeyboardInterop($u.Win) } catch {}
+                $u.Win.Show()
+            } catch {
+                Write-Log ('break window, opening: ' + $_.Exception.Message)
+                if ($u -eq $script:BreakUI) { $script:BreakUI = $null } else { $script:BreakMirrors.Remove($u) }
+            }
+        }
+    }
+    if (-not $script:BreakUI) {
+        $script:RestartWanted = $true                                    # Tinop starts afresh after this break: that usually cures it
+        try {
+            $script:BreakPlain = New-PlainBreak $main.Bounds $activity
+            [void]$script:BreakForms.Add($script:BreakPlain.Form)
+            $script:BreakPlain.Form.Show(); $script:BreakPlain.Form.Activate()
+        } catch { Write-Log "plain break window: $_"; return $false }
+    }
+    if ($script:BreakUI) { $script:BreakUI.Win.Activate() | Out-Null }
+    if (Get-BreakUIs) { Start-BreakEntrance }
+    Start-Anim
+    $true
+}
+
 function Start-Break {
     if ($script:Phase -eq 'Break') { return }
     if ($script:BreakActive) { Close-BreakForms -NoMusic }   # a previous break still fading out
@@ -515,44 +598,13 @@ function Start-Break {
     $script:BreakForms = [System.Collections.ArrayList]::new()
     $script:BreakUI = $null
     $script:BreakMirrors = [System.Collections.ArrayList]::new()
-    if (-not $script:Headless) {
-        foreach ($scr in [System.Windows.Forms.Screen]::AllScreens) {
-            # the full break on the main screen, and on the others too unless you've chosen a dimmed screen there
-            if ($scr.Primary -or $script:S.BreakAllScreens) {
-                try {
-                    $u = New-BreakWindow $scr $accent (Mix-Color $accent ([System.Drawing.Color]::White) 0.5) $activity
-                    if ($script:BreakIsLong) { $u.Kicker.Text = 'LONGER BREAK  -  {0} MIN' -f $script:S.LongBreakMinutes }
-                    if ($scr.Primary) { $script:BreakUI = $u } else { [void]$script:BreakMirrors.Add($u) }
-                    continue
-                }
-                catch { Write-Log ('break window: ' + $_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage); if ($scr.Primary) { continue } }
-            }
-            $f = [System.Windows.Forms.Form]::new()
-            $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.Bounds = $scr.Bounds
-            $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.BackColor = $C_Bg; $f.ForeColor = $C_Text
-            $f.Opacity = 0.0; $f.Text = 'Tinop'
-            $f.add_FormClosing({
-                param($s, $e)
-                if (-not $script:AllowBreakClose -and $e.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing) { $e.Cancel = $true }
-            })
-            $l = New-Label 'Stand up! Your break is on the main screen.' (Fnt 22 'Bold') $C_Muted
-            $l.Dock = 'Fill'; $l.AutoSize = $false
-            $f.Controls.Add($l)
-            [void]$script:BreakForms.Add($f)
-        }
-        foreach ($f in $script:BreakForms) { $f.Show() }
-        if (Get-BreakUIs) {
-            Update-Break 0
-            Set-RingProgress 0
-            foreach ($u in @($script:BreakMirrors) + @($script:BreakUI)) {      # the main screen's last, so it has the focus
-                if (-not $u) { continue }
-                try { [System.Windows.Forms.Integration.ElementHost]::EnableModelessKeyboardInterop($u.Win) } catch {}
-                $u.Win.Show()
-            }
-            if ($script:BreakUI) { $script:BreakUI.Win.Activate() | Out-Null }
-            Start-BreakEntrance
-        }
-        Start-Anim
+    $script:BreakPlain = $null
+    if (-not (Open-BreakScreens $accent $activity)) {      # nothing could be shown: then it doesn't count as a break either
+        Close-BreakForms -NoMusic
+        $script:Phase = 'Sitting'
+        Reset-Cycle
+        Show-Toast 'Time to stand up' "The break screen couldn't open, so this one isn't counted. Stand up for a few minutes anyway." 15
+        return
     }
     Play-Alert
     Update-Break 0
@@ -560,7 +612,7 @@ function Start-Break {
 
 function Update-Break([double]$delta) {
     if ($script:BreakDoneAt) {
-        if ((Get-Date) -ge $script:BreakDoneAt) {
+        if ([DateTime]::UtcNow -ge $script:BreakDoneAt) {
             Close-BreakForms -Animate
             $script:Phase = 'Sitting'
             Reset-Cycle
@@ -574,6 +626,13 @@ function Update-Break([double]$delta) {
     if ($script:BreakLeft -le 0) { Complete-Break; return }
 
     $script:RingTarget = 1 - ($script:BreakLeft / [Math]::Max(1, $script:BreakTotal))
+    $st = $script:BreakStatusLines[$(if ($away) { 0 } else { 1 })]
+    if ($script:BreakPlain) {
+        $script:BreakPlain.Clock.Text = Format-Clock $script:BreakLeft
+        $script:BreakPlain.Status.Text = $st
+        $script:BreakPlain.Snooze.Text = Get-SnoozeText
+        $script:BreakPlain.Snooze.Enabled = $script:SnoozesUsed -lt [int]$script:S.MaxSnoozes
+    }
     $uis = @(Get-BreakUIs)
     if (-not $uis) { return }
     $newText = Format-Clock $script:BreakLeft
@@ -584,7 +643,6 @@ function Update-Break([double]$delta) {
     $ui.Clock.Text = $newText
     $dim = $(if ($away) { 1.0 } else { 0.4 })
     $ui.Clock.Opacity = $dim; $ui.Arc.Opacity = $dim; $ui.ArcGlow.Opacity = 0.4 * $dim
-    $st = $script:BreakStatusLines[$(if ($away) { 0 } else { 1 })]
     if ($ui.Status.Text -ne $st) {
         $ui.Status.Text = $st
         if ($ui -eq $script:BreakUI -and -not $script:Headless) { try { ([System.Windows.Automation.Peers.UIElementAutomationPeer]::CreatePeerForElement($ui.Status)).RaiseAutomationEvent([System.Windows.Automation.Peers.AutomationEvents]::LiveRegionChanged) } catch {} }
@@ -592,8 +650,8 @@ function Update-Break([double]$delta) {
     $ui.SnoozeBtn.Content = Get-SnoozeText
     $ui.SnoozeBtn.IsEnabled = $script:SnoozesUsed -lt [int]$script:S.MaxSnoozes
     # a fresh health tip fades in every 14 seconds
-    if (((Get-Date) - $ui.TipAt).TotalSeconds -ge 14) {
-        $ui.Tip.Text = Get-NextTip; $ui.TipAt = Get-Date
+    if ([Math]::Abs(([DateTime]::UtcNow - $ui.TipAt).TotalSeconds) -ge 14) {
+        $ui.Tip.Text = Get-NextTip; $ui.TipAt = [DateTime]::UtcNow
         [BreakFx]::Fade($ui.Tip, 0, 1, 700, 0)
     }
     }
@@ -601,14 +659,17 @@ function Update-Break([double]$delta) {
 
 function Complete-Break {
     $script:BreakLeft = 0
-    $script:BreakDoneAt = (Get-Date).AddSeconds(3.8)  # (first, so an error further on can't make it count twice)
+    $script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(3.8)  # (first, so an error further on can't make it count twice)
     Add-MovedMinutes ($script:BreakTotal / 60)
     Add-Stat 'Done'                                  # (this saves both)
     if ($script:BreakIsLong) { $script:SessionsSinceLong = 0 } else { $script:SessionsSinceLong++ }
     $today = (Get-TodayStats).Done
+    $praise = $(if ($script:BreakIsLong) { 'Well rested!' } else { 'Nice work!' })
+    $count = 'That is {0} stand-up break{1} today. Next one in {2} min.' -f $today, $(if ($today -eq 1) { '' } else { 's' }), $script:S.IntervalMinutes
+    if ($script:BreakPlain) { $script:BreakPlain.Title.Text = $praise; $script:BreakPlain.Text.Text = $count; $script:BreakPlain.Clock.Text = ''; $script:BreakPlain.Status.Text = $script:BreakStatusLines[2]; $script:BreakPlain.Buttons.Enabled = $false }
     foreach ($ui in Get-BreakUIs) {
-        $ui.Title.Text = $(if ($script:BreakIsLong) { 'Well rested!' } else { 'Nice work!' })
-        $ui.Activity.Text = 'That is {0} stand-up break{1} today. Next one in {2} min.' -f $today, $(if ($today -eq 1) { '' } else { 's' }), $script:S.IntervalMinutes
+        $ui.Title.Text = $praise
+        $ui.Activity.Text = $count
         $ui.Status.Text = $script:BreakStatusLines[2]
         $ui.Buttons.Visibility = 'Collapsed'; $ui.Confirm.Visibility = 'Collapsed'
         $ui.Clock.Opacity = 1; $ui.Arc.Opacity = 1
@@ -649,7 +710,7 @@ function Close-BreakForms([switch]$Animate, [switch]$NoMusic) {
     if (-not $script:Headless -and ('BreakFx' -as [type])) { try { [void][BreakFx]::StopAll() } catch { Write-Log "stop animations: $_" } }
     foreach ($f in @($script:BreakForms)) { if ($f) { try { $f.Close(); $f.Dispose() } catch {} } }
     foreach ($u in Get-BreakUIs) { try { $u.Win.Close() } catch {} }
-    $script:BreakForms = $null; $script:BreakUI = $null; $script:BreakMirrors = $null
+    $script:BreakForms = $null; $script:BreakUI = $null; $script:BreakMirrors = $null; $script:BreakPlain = $null
     $script:BreakActive = $false
     $script:BreakFadeOutAt = $null
     $script:AllowBreakClose = $false

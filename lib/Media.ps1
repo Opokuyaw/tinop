@@ -66,6 +66,28 @@ function Test-MusicPlayer($session, [string]$album = $null) {
     $type -eq 'Music'
 }
 
+# ---- watching a video in an ordinary window? Then you're still sitting there, even without touching the mouse or
+# keyboard (full screen counts as busy already). Music doesn't count. A video on show also keeps the screen on, so one
+# playing out of sight in another tab doesn't count either. After 2 hours without a touch, nobody is likely to be watching.
+$script:WatchingAt = [DateTime]::MinValue; $script:WatchingLast = $false; $script:FakeWatching = $false
+function Test-VideoPlaying($sessions) {
+    foreach ($s in $sessions) {
+        if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing' -and -not (Test-MusicPlayer $s)) { return $true }
+    }
+    $false
+}
+function Test-Watching([double]$idle) {
+    if ($idle -gt 2 * 3600) { return $false }
+    if ($script:Headless) { return [bool]$script:FakeWatching }
+    if (([DateTime]::UtcNow - $script:WatchingAt).TotalSeconds -ge 10) {
+        $script:WatchingAt = [DateTime]::UtcNow; $script:WatchingLast = $false
+        try {
+            if ($script:MediaReady -and [SubNative]::ScreenKeptOn()) { $mgr = Get-MediaManager; if ($mgr) { $script:WatchingLast = Test-VideoPlaying @($mgr.GetSessions()) } }
+        } catch { Write-Log "watching a video: $_" }
+    }
+    $script:WatchingLast
+}
+
 $script:FolderPaused = $false
 function Suspend-Media {
     $script:PausedMedia = @()
@@ -178,7 +200,7 @@ function Write-MusicLog([string]$msg) {
     try {
         $p = Join-Path $DataDir 'music.log'
         if ((Test-Path $p) -and (Get-Item $p).Length -gt 200KB) { Move-Item $p (Join-Path $DataDir 'music.old.log') -Force }
-        Add-Content -Path $p -Value ('{0}  {1}' -f (Get-Date -Format s), $msg) -Encoding UTF8
+        Add-LogLine $p $msg
     } catch {}
 }
 
@@ -437,6 +459,8 @@ function Test-AnyMusicPlaying {
     } catch {}
     $false
 }
+# A note about focus music: quiet during Do not disturb, unless you asked for the music just now.
+function Show-MusicNote($m, [string]$title, [string]$text, [int]$seconds) { Show-Toast $title $text $seconds -ByItself:($m.Why -notin 'manual', 'try') }
 # Runs every 1.5 s for up to 30 s after a request, so slow apps have time to open.
 function Step-FocusMusic {
     $m = $script:Music
@@ -448,7 +472,7 @@ function Step-FocusMusic {
         Write-MusicLog '  gave up - it never started playing'
         # opened it, but it never started (e.g. Spotify's web player): say so, rather than leave you wondering
         if ($m.Launched -and -not (Test-AnyMusicPlaying)) {
-            Show-Toast 'Focus music is open' "It didn't start by itself - press play there. After that, Tinop carries on with it." 10
+            Show-MusicNote $m 'Focus music is open' "It didn't start by itself - press play there. After that, Tinop carries on with it." 10
         }
         return
     }
@@ -467,7 +491,7 @@ function Step-FocusMusic {
         & $done
         $fresh = $m.Why -eq 'try' -or ($m.Start -ne 'resume' -and -not (Test-OpenedToday $m.Target))
         if (Start-FolderMusic $m.Target -Fresh:$fresh) { $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date; Write-MusicLog '  playing your music folder' }
-        else { Show-Toast 'Focus music' "Tinop couldn't find any songs there. Check it in Settings > Focus music." 8 }
+        else { Show-MusicNote $m 'Focus music' "Tinop couldn't find any songs there. Check it in Settings > Focus music." 8 }
         return
     }
     $kw = $m.Keyword
@@ -512,7 +536,7 @@ function Step-FocusMusic {
             if ($launch -is [hashtable]) { Start-Process -FilePath $launch.File -ArgumentList $launch.Args -ErrorAction Stop }   # an app with a link to open
             else { Start-Process -FilePath $launch -ErrorAction Stop }
         }
-        catch { & $done; Show-Toast 'Focus music' ("Tinop couldn't open your music. Check it in Settings > Focus music.") 8; Write-Log "focus music open: $_"; return }
+        catch { & $done; Show-MusicNote $m 'Focus music' ("Tinop couldn't open your music. Check it in Settings > Focus music.") 8; Write-Log "focus music open: $_"; return }
         $m.Launched = $true; $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date
         Write-MusicLog "  opened $(if ($launch -is [hashtable]) { 'the app' } else { 'it' })"
         return

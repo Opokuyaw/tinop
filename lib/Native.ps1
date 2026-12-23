@@ -85,6 +85,10 @@ public static class SubNative {
         return NotificationState() == 6;
     }
 
+    // Is something keeping the screen on? A video that's playing does (ES_DISPLAY_REQUIRED). If Windows won't say: true.
+    [DllImport("powrprof.dll")] private static extern uint CallNtPowerInformation(int level, IntPtr input, uint inputSize, out uint state, uint stateSize);
+    public static bool ScreenKeptOn() { try { uint s; return CallNtPowerInformation(16, IntPtr.Zero, 0, out s, 4) != 0 || (s & 2) != 0; } catch { return true; } }
+
     // Which app is using the microphone or camera right now, or null. Windows notes when each app starts and
     // stops using them (Settings > Privacy > Microphone shows the same thing). An app that crashed mid-call can
     // leave a "still using it" mark behind, so anything that started more than 8 hours ago is ignored.

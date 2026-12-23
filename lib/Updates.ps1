@@ -1,4 +1,4 @@
-# Tinop - Updates.ps1
+﻿# Tinop - Updates.ps1
 # The once-a-day "is there a newer Tinop?" check. It asks GitHub for the latest release of $UpdateRepo (set in
 # Tinop.ps1). Read-only: nothing about you is sent, only "Tinop/<version>" as the app's name. If the release is
 # newer, Tinop says so once and adds "Get Tinop x.y.z..." to the tray menu, which opens the release page in your
@@ -63,16 +63,18 @@ function Receive-UpdateCheck {
         return
     }
     $script:S.LastUpdateCheck = (Get-Date).ToString('o'); Save-Settings
-    $u = $null
-    try { $u = Read-ReleaseInfo $t.Result } catch { Write-Log "update info: $_" }
-    $script:Update = $u
-    if ($u -and ($manual -or $script:UpdateTold -ne $u.Version)) {
-        $script:UpdateTold = $u.Version
-        Show-Toast "Tinop $($u.Version) is available" ('You have {0}. Right-click the Tinop icon and choose "Get Tinop {1}..." to download it.' -f $TinopVersion, $u.Version) 12
-    } elseif (-not $u -and $manual) {
-        Show-Toast 'You have the latest Tinop' "Version $TinopVersion." 6
-    }
+    $script:Update = $null
+    try { $script:Update = Read-ReleaseInfo $t.Result } catch { Write-Log "update info: $_" }
+    Show-UpdateNote -Manual:$manual
     Update-Tray
+}
+# Tells you about a newer Tinop, once for each version (after Do not disturb). When you asked, it always answers.
+function Show-UpdateNote([switch]$Manual) {
+    $u = $script:Update
+    if (-not $u) { if ($Manual) { Show-Toast 'You have the latest Tinop' "Version $TinopVersion." 6 }; return }
+    if (-not $Manual -and ($script:UpdateTold -eq $u.Version -or (Test-QuietNow))) { return }
+    $script:UpdateTold = $u.Version
+    Show-Toast "Tinop $($u.Version) is available" ('You have {0}. Right-click the Tinop icon and choose "Get Tinop {1}..." to download it.' -f $TinopVersion, $u.Version) 12
 }
 
 function Open-Update { if ($script:Update) { Start-Process $script:Update.Url } }   # the release page, in your browser
@@ -86,6 +88,7 @@ function Start-UpdateTimer {
     $script:UpdateTimer.add_Tick({
         try {
             if ($script:UpdateTask) { Receive-UpdateCheck; return }
+            Show-UpdateNote                                       # (one that had to wait for Do not disturb)
             $script:UpdateMinutes++
             if ($script:UpdateMinutes % 60 -eq 2) { Start-UpdateCheck }
         } catch { Write-Log "updates: $_" }

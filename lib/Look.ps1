@@ -22,6 +22,12 @@ $Launcher     = Join-Path $ScriptDir 'Tinop.vbs'
 # The log (error.log): what went wrong, and when Tinop started and closed. The same line again within a minute is
 # counted, not written; and at 200 KB a new log is started (the one before stays as error.old.log).
 $script:LogSeen = @{}
+# Adds a line to a log, also while something else is reading it (Add-Content gives up then).
+function Add-LogLine([string]$path, [string]$text) {
+    for ($try = 1; $try -le 4; $try++) {
+        try { [IO.File]::AppendAllText($path, ('{0}  {1}' -f (Get-Date -Format s), $text) + "`r`n"); return } catch { Start-Sleep -Milliseconds 30 }
+    }
+}
 function Write-Log([string]$msg) {
     try {
         $now = [DateTime]::UtcNow; $seen = $script:LogSeen[$msg]
@@ -30,7 +36,7 @@ function Write-Log([string]$msg) {
         $script:LogSeen[$msg] = @{ At = $now; More = 0 }
         if ($seen.More) { $msg += " (and $($seen.More) more times in between)" }
         if ((Test-Path -LiteralPath $LogPath) -and (Get-Item -LiteralPath $LogPath).Length -gt 200KB) { Move-Item -LiteralPath $LogPath -Destination (Join-Path $DataDir 'error.old.log') -Force }
-        Add-Content -LiteralPath $LogPath -Value ('{0}  {1}' -f (Get-Date -Format s), $msg)
+        Add-LogLine $LogPath $msg
     } catch {}
 }
 

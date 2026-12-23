@@ -31,7 +31,7 @@ $script:FakeIdle = 0
 Invoke-Snooze; Assert ($script:Phase -eq 'Sitting' -and $script:SnoozesUsed -eq 1) 'snooze from break screen'
 Start-Break;   $script:FakeIdle = 10
 Step-Tick 61;  Assert ($null -ne $script:BreakDoneAt) 'break completes'
-$script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+$script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick
 Assert ($script:Phase -eq 'Sitting' -and $script:SatSeconds -eq 0) 'back to sitting after break'
 Assert ((Get-TodayStats).Done -eq 1 -and (Get-TodayStats).Snoozed -eq 2) 'stats recorded'
 Assert ((Get-TodayStats).Moved -eq 1) 'minutes moving are counted (a 1-minute break)'
@@ -49,7 +49,7 @@ Assert ($wk.Done -eq 13 -and $wk.Skipped -eq 3 -and $wk.Snoozed -eq 3) 'week tot
 Assert ($wk.PrevDone -eq 5) 'the week before (20 days ago does not count)'
 Assert ($wk.Moved -eq 9.5 -and $wk.MovedPartial) 'minutes moving only adds days that were counted, and says so'
 Assert ($wk.Best.Done -eq 6 -and $wk.Best.Date -eq $td.AddDays(-1)) 'best day'
-Assert ($wk.Streak -eq 2) 'streak (stops at the day with no breaks)'
+Assert ($wk.Streak -eq 5) 'streak (days without the PC are skipped, up to a week of them)'
 Assert ((Format-WeekCompare 13 5) -eq '8 more than the week before' -and (Format-WeekCompare 2 5) -eq '3 fewer than the week before' -and
     (Format-WeekCompare 3 0) -eq 'up from 0 the week before' -and (Format-WeekCompare 4 4) -eq 'same as the week before') 'comparing with the week before'
 Assert ((Format-Minutes 9.5) -eq '10' -and (Format-Minutes 75) -eq '1h 15') 'minutes are shown simply'
@@ -84,7 +84,7 @@ Assert ($script:SessionsSinceLong -eq 1) 'one session counted after the first br
 Assert (-not (Test-LongBreakDue)) 'no longer break yet'
 $script:FakeIdle = 0; Step-Tick 61
 Assert ($script:Phase -eq 'Break' -and -not $script:BreakIsLong -and $script:BreakTotal -eq 60) 'second break is a normal one'
-$script:FakeIdle = 10; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+$script:FakeIdle = 10; Step-Tick 61; $script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick
 Assert ($script:SessionsSinceLong -eq 2 -and (Test-LongBreakDue)) 'third break will be longer'
 Assert ((Get-StatusText) -like '*(a longer one)') 'tray says the next break is longer'
 $script:FakeIdle = 0; Step-Tick 35
@@ -94,7 +94,7 @@ Assert ($script:Phase -eq 'Break' -and $script:BreakIsLong -and $script:BreakTot
 Invoke-Skip
 Assert (Test-LongBreakDue) 'a skipped longer break stays due'
 Step-Tick 61; Assert ($script:BreakIsLong) 'next break is the longer one again'
-$script:FakeIdle = 10; Step-Tick 121; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+$script:FakeIdle = 10; Step-Tick 121; $script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick
 Assert ($script:SessionsSinceLong -eq 0 -and -not (Test-LongBreakDue)) 'count starts again after a longer break'
 $script:S.LongBreakMinutes = 10; $script:SessionsSinceLong = 2
 $script:FakeIdle = 400; Step-Tick; Assert ($script:SessionsSinceLong -eq 2) 'a short time away does not count as a longer break'
@@ -255,10 +255,10 @@ $script:S.FocusMusicOn = $true
 $script:FakeIdle = 9999; Step-Tick; Assert ($script:MusicRequests.Count -eq 0) 'no music while you are away'
 $script:FakeIdle = 0; Step-Tick; Assert ((@($script:MusicRequests) -join ',') -eq 'start') 'music starts when you come back to work'
 Step-Tick 3; Assert ($script:MusicRequests.Count -eq 1) 'only once per focus session'
-Start-Break; $script:FakeIdle = 10; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Start-Break; $script:FakeIdle = 10; Step-Tick 61; $script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick
 Assert ($script:Phase -eq 'Sitting' -and (@($script:MusicRequests) -join ',') -eq 'start,break') 'music starts again after a break'
 $script:S.FocusMusicWhen = 'start'; $script:MusicRequests.Clear()
-Start-Break; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Start-Break; Step-Tick 61; $script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick
 Assert ($script:MusicRequests.Count -eq 0) "'only when I start work' leaves breaks alone"
 $script:S.FocusMusicWhen = 'manual'; $script:FakeIdle = 9999; Step-Tick; $script:FakeIdle = 0; Step-Tick
 Assert ($script:MusicRequests.Count -eq 0) "'only when I ask' never starts by itself"
@@ -267,7 +267,7 @@ $script:S.FocusMusicWhen = 'login'; $script:LoginMusicDone = $false; $script:Fak
 $script:FakeIdle = 0; $script:MusicArmed = $true; Step-Tick
 Assert ((@($script:MusicRequests) -join ',') -eq 'start') 'music plays when the laptop starts'
 $script:FakeIdle = 9999; Step-Tick; $script:FakeIdle = 0; Step-Tick
-Start-Break; Step-Tick 61; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick
+Start-Break; Step-Tick 61; $script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick
 $script:LastTick = [DateTime]::UtcNow.AddMinutes(-10); Invoke-Tick; $script:FakeIdle = 0; Step-Tick
 Assert ($script:MusicRequests.Count -eq 1) 'and never again by itself: not after you were away, a break, closing an app or sleep'
 Request-FocusMusic 'manual'; Assert ($script:MusicRequests.Count -eq 2) 'Play now still plays'
@@ -730,6 +730,8 @@ $script:LogSeen['the same thing'].At = [DateTime]::UtcNow.AddSeconds(-61); Write
 Assert (@(Get-Content $LogPath)[-1] -like '*the same thing (and 49 more times in between)') 'but once a minute, with how often it came'
 [IO.File]::WriteAllText($LogPath, ('x' * 210KB)); Write-Log 'a long time later'
 Assert ((Get-Item $LogPath).Length -lt 1KB -and (Get-Item (Join-Path $DataDir 'error.old.log')).Length -gt 200KB) 'the log starts a new page before it gets big'
+$rd = [IO.FileStream]::new($LogPath, 'Open', 'Read', 'ReadWrite, Delete'); Write-Log 'while the log is open somewhere'; $rd.Dispose()
+Assert ((& $logText) -like '*while the log is open somewhere*') 'a line is not lost because something else is reading the log'
 Add-Type -AssemblyName WindowsBase; Start-ErrorHandling
 $script:ErrorToldAt = [DateTime]::MinValue; $script:ErrorTimes = @(); $script:LastToast = ''; $script:Phase = 'Sitting'; Reset-Cycle; $script:SatSeconds = 500
 $ctl = [System.Windows.Forms.Control]::new(); $null = $ctl.Handle
@@ -753,7 +755,7 @@ foreach ($i in 1..15) { Invoke-UnexpectedError ([Exception]::new('e')) 'the time
 Reset-Cycle; Start-Break; $done = [int](Get-TodayStats).Done; $script:BreakUI = @{}; $script:BreakLeft = 0
 foreach ($i in 1..3) { try { Step-Tick } catch {} }
 Assert ([int](Get-TodayStats).Done -eq $done + 1) 'a break that finishes behind a broken screen counts once, not every second'
-$script:BreakUI = $null; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick; Assert ($script:Phase -eq 'Sitting') 'and ends as usual'
+$script:BreakUI = $null; $script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick; Assert ($script:Phase -eq 'Sitting') 'and ends as usual'
 $script:ToastForm = [System.Windows.Forms.Form]::new(); $script:ToastHideAt = [DateTime]::UtcNow.AddSeconds(-10); Step-Tick; Assert ($null -eq $script:ToastForm) 'a note that got stuck is closed'
 $script:Phase = 'Sitting'; $script:BreakActive = $true; $script:BreakFadeOutAt = [DateTime]::UtcNow.AddSeconds(-5); Step-Tick
 Assert (-not $script:BreakActive -and -not $script:BreakFadeOutAt) 'a break screen that got stuck while fading out is closed'
@@ -770,6 +772,69 @@ Assert ((& $tell 0x11 0) -eq 1 -and (Read-Stats)[(Get-Date).ToString('yyyy-MM-dd
 Assert (-not $script:CloseReason) '(that can still be called off)'
 [void](& $tell 0x16 1); Assert ($script:CloseReason -like 'Windows*' -and (& $logText) -like '*closed: Windows*') 'and when it really does, the log says why Tinop closed'
 $script:SessionEnd.DestroyHandle(); $script:CloseReason = ''; $script:RestartWanted = $false; $script:Stats = $keepStats; Save-Stats; $script:ErrorTimes = @(); Reset-Cycle
+
+# the PC's clock put back (by hand, or by Windows): nothing waits until it has caught up again
+$usual = { foreach ($dk in @($script:Defaults.Keys)) { $script:S[$dk] = $script:Defaults[$dk] }; $script:FakeIdle = 0; $script:FakeBusy = ''; $script:FakeDnd = $false; $script:FakeWatching = $false; $script:PausedUntil = $null; $script:Phase = 'Sitting'; Reset-Cycle }
+& $usual; $script:SatSeconds = 600; $script:BusyAt = [DateTime]::UtcNow.AddHours(1); $script:CalFetchedAt = [DateTime]::UtcNow.AddMinutes(55); $script:DndAt = [DateTime]::MinValue
+$script:LastTick = [DateTime]::UtcNow.AddHours(1); Invoke-Tick      # the tick before was at 3:00, now it is 2:00
+Assert ([Math]::Abs($script:SatSeconds - 601) -lt 0.1) 'an hour back: the next break is not an hour later'
+Assert ($script:BusyAt -le [DateTime]::UtcNow.AddSeconds(2) -and ([DateTime]::UtcNow - $script:CalFetchedAt).TotalMinutes -gt 4) 'calls, your calendar and the rest are looked at as often as before'
+Start-Break; $script:BreakLeft = 0; Step-Tick; $script:BreakDoneAt = $script:BreakDoneAt.AddHours(1).AddSeconds(-5)
+$script:LastTick = [DateTime]::UtcNow.AddHours(1); Invoke-Tick; Assert ($script:Phase -eq 'Sitting') 'the "Nice work!" screen still closes after 4 seconds'
+
+# watching a video in an ordinary window: you are still there, even without touching anything
+& $usual; $script:SatSeconds = 600; $script:FakeIdle = 900; $script:FakeWatching = $true; Step-Tick
+Assert ([Math]::Abs($script:SatSeconds - 601) -lt 0.1) 'not touching the mouse during a video is not getting up'
+$script:SatSeconds = 30 * 60 - 1; Step-Tick; Assert ($script:Phase -eq 'Break') 'and the break comes on time'; Invoke-Skip
+$script:SatSeconds = 600; $script:FakeIdle = 2.5 * 3600; Step-Tick; Assert ($script:SatSeconds -eq 0) 'after 2 hours without a touch, nobody is likely to be watching'
+$script:SatSeconds = 600; $script:FakeIdle = 900; $script:FakeWatching = $false; Step-Tick; Assert ($script:SatSeconds -eq 0) 'no video: you were away, as before'
+$player = { param([string]$id, [string]$type, [string]$st) $o = [pscustomobject]@{ SourceAppUserModelId = $id; T = $type; St = $st }; $o | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackType = $this.T; PlaybackStatus = $this.St } }; $o }
+Assert (Test-VideoPlaying @((& $player 'Spotify.exe' 'Music' 'Playing'), (& $player 'chrome' 'Music' 'Playing'))) 'a video in a browser tab counts'
+Assert (-not (Test-VideoPlaying @((& $player 'Spotify.exe' 'Music' 'Playing'), (& $player 'chrome' 'Music' 'Paused')))) 'music does not, and a paused video does not'
+Assert ([SubNative]::ScreenKeptOn() -is [bool]) 'whether something keeps the screen on can be read from Windows'
+
+# Do not disturb: notes that come by themselves stay away; what matters waits
+& $usual; $script:FakeDnd = $true; $script:LastToast = ''; $script:PausedUntil = (Get-Date).AddSeconds(40); $script:PauseWarned = $false; Step-Tick
+Assert ($script:LastToast -eq '') 'no "turns back on in 1 minute"'
+$script:PausedUntil = (Get-Date).AddSeconds(-1); Step-Tick; Assert ($script:LastToast -eq '' -and -not $script:PausedUntil) 'it turns back on quietly'
+Clear-Pause; Assert ($script:LastToast -eq 'Tinop is back on') 'turning it on yourself is still confirmed'; $script:LastToast = ''
+Show-MusicNote @{ Why = 'start' } 'Focus music is open' 'x' 5; Assert ($script:LastToast -eq '') 'nothing about music that starts by itself'
+Show-MusicNote @{ Why = 'manual' } 'Focus music' 'x' 5; Assert ($script:LastToast -eq 'Focus music') 'only when you asked for it'; $script:LastToast = ''
+$script:Update = @{ Version = '9.9.9'; Url = 'x' }; $script:UpdateTold = $null; Show-UpdateNote; Assert ($script:LastToast -eq '') 'a newer Tinop can wait...'
+$script:FakeDnd = $false; Show-UpdateNote; Assert ($script:LastToast -like 'Tinop 9.9.9*') '...until you may be disturbed'
+$script:LastToast = ''; Show-UpdateNote; Assert ($script:LastToast -eq '') 'and is said once'; $script:Update = $null
+$script:FakeWithWindows = $true; Assert ((Get-StartNote).ByItself) '"Tinop is on" when Windows starts comes by itself too'
+$script:FakeWithWindows = $false; Assert (-not (Get-StartNote).ByItself) 'but not when you start Tinop yourself'
+$keepStats = $script:Stats; $script:Stats = @{}; (Get-StatDay (Get-Date).ToString('yyyy-MM-dd')).Sat = 200; $script:SatSeconds = 100; $script:FakeDnd = $true
+$script:S.ActiveHoursOn = $true; $script:S.ActiveStart = (Get-Date).AddHours(-2).ToString('HH:mm'); $script:S.ActiveEnd = (Get-Date).AddMinutes(-1).ToString('HH:mm')
+Step-Tick 2; Assert ($script:LastToast -eq '') 'your hours end during Do not disturb: the summary of the day waits...'
+$script:FakeDnd = $false; Step-Tick; Assert ($script:LastToast -eq "That's it for today") '...and then comes'; $script:Stats = $keepStats; & $usual
+
+# the streak: a day off does not end it
+$keepStats = $script:Stats; $script:Stats = @{}
+$had = { param([int]$ago, [int]$done, [double]$sat = 300, [int]$skipped = 0) $d = New-StatDay; $d.Done = $done; $d.Sat = $sat; $d.Skipped = $skipped; $script:Stats[(Get-Date).Date.AddDays(-$ago).ToString('yyyy-MM-dd')] = $d }
+foreach ($a in 0, 1, 2, 5, 6, 7, 8) { & $had $a 4 }; Assert ((Get-Streak) -eq 7) 'a weekend off: it carries on'
+& $had 4 0 10; Assert ((Get-Streak) -eq 7) 'also when you only looked something up on Sunday'
+& $had 4 0 200; Assert ((Get-Streak) -eq 3) 'a day at the PC without a single break ends it'
+& $had 4 0 10 1; Assert ((Get-Streak) -eq 3) 'and so does a day on which you skipped them all'
+$script:Stats = @{}; & $had 0 1; & $had 8 1; Assert ((Get-Streak) -eq 2) 'a week off is fine too'
+$script:Stats = @{}; & $had 0 1; & $had 9 1; Assert ((Get-Streak) -eq 1) 'longer than that starts a new one'
+$script:Stats = $keepStats
+
+# a break screen that can't open: a plain one takes over, and what you never saw doesn't count
+& $usual; $done = [int](Get-TodayStats).Done; $press = { param($b) [void][System.Windows.Forms.Button].GetMethod('OnClick', [Reflection.BindingFlags]'NonPublic, Instance').Invoke($b, @([EventArgs]::Empty)) }
+$p = New-PlainBreak ([System.Drawing.Rectangle]::new(0, 0, 1280, 800)) @{ T = 'Walk to the window and back' }
+Assert ($p.Title.Text -eq 'Time ketch, Tinop!' -and $p.Text.Text -eq 'Walk to the window and back') 'the plain break screen says what to do'
+Start-Break; $script:BreakPlain = $p; $script:FakeIdle = 10; Step-Tick 5; Assert ($p.Clock.Text -eq (Format-Clock $script:BreakLeft) -and $p.Snooze.Text -like 'Snooze 5 min*') 'counts down, and offers a snooze'
+$script:FakeIdle = 0; Step-Tick; Assert ($p.Status.Text -like 'Timer paused*') 'and says why it stands still when you work on'; $script:FakeIdle = 10; Step-Tick; Assert ($p.Status.Text -like 'Good.*') 'or that it runs'
+$script:RestartWanted = $true; Invoke-RestartWhenWanted; Assert $script:RestartWanted 'starting afresh waits until the break is over'; $script:RestartWanted = $false; $script:RestartNow = $false
+$script:BreakLeft = 0; Step-Tick; Assert ($p.Title.Text -eq 'Nice work!' -and -not $p.Buttons.Enabled -and [int](Get-TodayStats).Done -eq $done + 1) 'and finishes like the real one'
+$script:BreakDoneAt = [DateTime]::UtcNow.AddSeconds(-1); Step-Tick; Assert ($script:Phase -eq 'Sitting' -and -not $script:BreakPlain) 'then it is gone'
+Start-Break; $script:BreakPlain = New-PlainBreak ([System.Drawing.Rectangle]::new(0, 0, 1280, 800)) @{ T = 'x' }; & $press $script:BreakPlain.Skip; Assert ($script:Phase -eq 'Sitting') 'its Skip button works'
+Start-Break; $script:BreakPlain = New-PlainBreak ([System.Drawing.Rectangle]::new(0, 0, 1280, 800)) @{ T = 'x' }; & $press $script:BreakPlain.Snooze; Assert ($script:Phase -eq 'Sitting' -and $script:SnoozesUsed -eq 1) 'and so does Snooze'
+$real = ${function:Open-BreakScreens}; ${function:Open-BreakScreens} = { $false }; Reset-Cycle; $done = [int](Get-TodayStats).Done; Start-Break; ${function:Open-BreakScreens} = $real
+Assert ($script:Phase -eq 'Sitting' -and -not $script:BreakActive -and [int](Get-TodayStats).Done -eq $done -and $script:LastToast -eq 'Time to stand up') 'no screen at all: a note instead, and it does not count as a break'
+$script:ErrorTimes = @(); $script:RestartWanted = $false; & $usual
 
 # the windows: Settings, the heads-up, the break screen's size, the tray menu
 Show-Settings -NoShow

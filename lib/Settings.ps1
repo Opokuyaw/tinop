@@ -241,10 +241,18 @@ function Get-DayDone([datetime]$day) {
     $k = $day.ToString('yyyy-MM-dd')
     if ($script:Stats.ContainsKey($k)) { [int]$script:Stats[$k].Done } else { 0 }
 }
+# Days in a row with a break. A day off (the PC hardly used) is skipped rather than ending it, up to a week of them.
+function Test-DayOff([datetime]$day) {
+    $s = $script:Stats[$day.ToString('yyyy-MM-dd')]
+    -not $s -or ([int]$s.Done + [int]$s.Skipped + [int]$s.Snoozed -eq 0 -and [double]$s.Sat -lt 30)
+}
 function Get-Streak {
-    $n = 0; $day = (Get-Date).Date
+    $n = 0; $off = 0; $day = (Get-Date).Date
     if ((Get-DayDone $day) -eq 0) { $day = $day.AddDays(-1) }   # today isn't over yet
-    while ((Get-DayDone $day) -gt 0) { $n++; $day = $day.AddDays(-1) }
+    while ($off -le 7) {
+        if ((Get-DayDone $day) -gt 0) { $n++; $off = 0 } elseif (Test-DayOff $day) { $off++ } else { break }
+        $day = $day.AddDays(-1)
+    }
     $n
 }
 # The last 7 days (oldest first, today last) and the 7 before them, for the "Your week" window.
