@@ -1,6 +1,44 @@
 ﻿# Tinop - SettingsWindow.ps1
-# The Settings window (three tabs), the Focus music window, and the routine name box.
+# The Settings window (its pages), the Focus music window, the routine name box, and Tinop's small box for questions.
 # Loaded by Tinop.ps1 (which lists the order); uses everything loaded before it.
+
+# ---------------------------------------------------------------- a small box: a question, or one thing to know
+# Dark like Tinop's other windows. With $yes, the word on the button that goes ahead ('Delete'), it asks: $true means yes.
+# -Careful is for what you can't undo: Enter means Cancel. Without $yes it only tells you something: OK.
+function Show-Box($owner, [string]$text, [string]$yes = '', [switch]$Careful) {
+    $d = $null
+    try {
+        if (-not $script:IconGreen) { $script:IconGreen = New-MarkIcon $LogoGreen }                    # (a second Tinop has no tray icon yet)
+        $d = [System.Windows.Forms.Form]::new()
+        $d.Text = 'Tinop'; $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.Icon = $script:IconGreen
+        $d.StartPosition = $(if ($owner) { 'CenterParent' } else { 'CenterScreen' }); $d.ShowInTaskbar = -not $owner       # (on its own it can be found again)
+        $d.AutoSize = $true; $d.AutoSizeMode = 'GrowAndShrink'; $d.Padding = [System.Windows.Forms.Padding]::new((Px 16)); $d.Font = Fnt 10
+        $p = [System.Windows.Forms.FlowLayoutPanel]::new(); $p.FlowDirection = 'TopDown'; $p.AutoSize = $true; $p.WrapContents = $false
+        $p.Location = [System.Drawing.Point]::new((Px 14), (Px 12))
+        $l = [System.Windows.Forms.Label]::new(); $l.Text = $text; $l.UseMnemonic = $false; $l.AutoSize = $true
+        $l.MinimumSize = [System.Drawing.Size]::new((Px 260), 0); $l.MaximumSize = [System.Drawing.Size]::new((Px 380), 0)
+        $l.Margin = [System.Windows.Forms.Padding]::new(0, (Px 4), 0, (Px 14))
+        $bp = [System.Windows.Forms.FlowLayoutPanel]::new(); $bp.AutoSize = $true; $bp.FlowDirection = 'RightToLeft'; $bp.Anchor = 'Right'
+        $go = [System.Windows.Forms.Button]::new(); $go.Text = $(if ($yes) { $yes } else { 'OK' }); $go.AutoSize = $true; $go.DialogResult = 'Yes'
+        $bp.Controls.Add($go); $no = $go
+        if ($yes) { $no = [System.Windows.Forms.Button]::new(); $no.Text = 'Cancel'; $no.AutoSize = $true; $no.DialogResult = 'Cancel'; $bp.Controls.Add($no) }
+        $p.Controls.AddRange(@($l, $bp)); $d.Controls.Add($p)
+        if (-not $Careful) { $go.Tag = 'primary' }
+        $first = $(if ($Careful) { $no } else { $go })
+        $d.AcceptButton = $first; $d.CancelButton = $no; $d.ActiveControl = $first
+        Set-SettingsLook $d
+        $d.AccessibleDescription = $text
+        $d.add_Shown({ param($s, $e) $s.Activate(); Send-ScreenReaderNote $s $s.AccessibleDescription })
+        if ($script:Headless) { $script:LastBox = $d; return [bool]$script:FakeYes }
+        $r = $(if ($owner) { $d.ShowDialog($owner) } else { $d.ShowDialog() }); $d.Dispose()
+        return $r -eq [System.Windows.Forms.DialogResult]::Yes
+    } catch {
+        if ($script:Headless) { throw }
+        # Tinop's own box can't open: Windows' plain one asks instead (or you couldn't even close Tinop)
+        Write-Log "box: $_"; try { $d.Dispose() } catch {}
+        [System.Windows.Forms.MessageBox]::Show($text, 'Tinop', $(if ($yes) { 'YesNo' } else { 'OK' }), 'None', $(if ($Careful) { 'Button2' } else { 'Button1' })) -eq [System.Windows.Forms.DialogResult]::Yes
+    }
+}
 
 # ---------------------------------------------------------------- settings window
 # Asks for a name for a new routine. Returns the name, or nothing if cancelled.
@@ -70,7 +108,9 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $m.File = [System.Windows.Forms.Button]::new(); $m.File.Text = 'File...'; $m.File.AutoSize = $true; $m.File.Margin = [System.Windows.Forms.Padding]::new((Px 4), 0, 0, 0)
     $m.LocalRow.Controls.AddRange(@($m.Local, $m.Folder, $m.File))
     $b.Controls.Add($m.LocalRow)
-    $b.Controls.Add((& $indent (& $hint 'A folder (shuffled, subfolders too), a song or a playlist file. Tinop plays it itself.') 2 0))
+    $m.LocalAbout = 'A folder (shuffled, subfolders too), a song or a playlist file. Tinop plays it itself.'
+    $m.LocalHint = & $indent (& $hint $m.LocalAbout) 2 0
+    $b.Controls.Add($m.LocalHint)
     $m.VolRow = & $flow; [void](& $indent $m.VolRow 0 6)
     $vl = [System.Windows.Forms.Label]::new(); $vl.Text = 'Volume'; $vl.AutoSize = $true; $vl.Margin = [System.Windows.Forms.Padding]::new(0, (Px 8), (Px 4), 0)
     $m.Vol = [System.Windows.Forms.TrackBar]::new()
@@ -142,7 +182,8 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
         foreach ($c in @($mc.KLocal, $mc.KLink, $mc.KLast, $mc.StartBox, $mc.When)) { $c.Enabled = $on }
         $mc.LocalRow.Enabled = $on -and $mc.KLocal.Checked; $mc.VolRow.Enabled = $on -and $mc.KLocal.Checked
         $mc.Link.Enabled = $on -and $mc.KLink.Checked
-        $mc.LinkHint.Text = Get-MusicLinkHint $mc.Link.Text
+        $mc.LocalHint.Text = $mc.LocalAbout; $mc.LinkHint.Text = Get-MusicLinkHint $mc.Link.Text
+        if ($mc.Wrong) { $mc.Wrong.ForeColor = Get-HintColor; $mc.Wrong = $null }             # (what stopped Save is gone once you change something)
         $mc.WhenHint.Text = Get-MusicWhenHint @($script:MusicWhen.Keys)[[Math]::Max(0, $mc.When.SelectedIndex)]
         $both = -not $mc.KLast.Checked
         $mc.StartHead.Visible = $both; $mc.StartBox.Visible = $both
@@ -152,7 +193,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     Set-SettingsLook $f
     $f.add_Shown({ param($s, $e) $s.Activate() })
     foreach ($c in @($m.On, $m.KLocal, $m.KLink, $m.KLast)) { $c.add_CheckedChanged({ & $script:SyncMusic }) }
-    $m.Link.add_TextChanged({ & $script:SyncMusic })
+    foreach ($c in @($m.Link, $m.Local)) { $c.add_TextChanged({ & $script:SyncMusic }) }
     $m.When.add_SelectedIndexChanged({ & $script:SyncMusic })
     $m.Vol.add_ValueChanged({
         $mc = $script:MusicCtl; $mc.VolPct.Text = '{0}%' -f $mc.Vol.Value
@@ -179,7 +220,12 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
             elseif ($mc.KLocal.Checked -and -not (Test-MusicFolder $target)) { 'Pick a folder of music, a song or a playlist file on this PC (Folder... or File...).' }
             elseif ($mc.KLink.Checked -and -not $target) { 'Paste a playlist link, or choose another option.' }
             elseif ($mc.KLink.Checked -and -not (Test-MusicLink $target)) { "That link won't work. In the app or website: Share > Copy link, then paste it here." })
-        if ($problem) { [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $problem, 'Tinop'); return }
+        if ($problem) {                                                                      # said right under the field, in place of its hint
+            $field = $mc.Link; $mc.Wrong = $mc.LinkHint
+            if ($mc.KLocal.Checked) { $field = $mc.Local; $mc.Wrong = $mc.LocalHint }
+            $mc.Wrong.Text = $problem; $mc.Wrong.ForeColor = Get-ErrorColor
+            [void]$field.Focus(); Send-ScreenReaderNote $mc.Wrong $problem; return
+        }
         $s.FindForm().DialogResult = [System.Windows.Forms.DialogResult]::OK
     })
     $m.Try.add_Click({
@@ -474,11 +520,10 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $name = Read-RoutineName $s.FindForm()
         if (-not $name) { return }
         if ((Get-MyRoutines | Where-Object { $_.Name -eq $name.Trim() })) {
-            $q = [System.Windows.Forms.MessageBox]::Show($s.FindForm(), "You already have a routine called '$($name.Trim())'. Replace it?", 'Tinop', 'YesNo', 'Question')
-            if ($q -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+            if (-not (Show-Box $s.FindForm() "You already have a routine called '$($name.Trim())'. Replace it?" 'Replace')) { return }
         }
         $err = Save-MyRoutine $name $cc.Interval.Value $cc.Break.Value $cc.LongOn.Checked $cc.LongEvery.Value $cc.LongMin.Value
-        if ($err) { [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $err, 'Tinop'); return }
+        if ($err) { [void](Show-Box $s.FindForm() $err); return }
         & $script:ShowRoutine $cc
     })
     $c.DelRoutine.add_Click({
@@ -486,8 +531,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         $cc = $script:SetCtl; $i = $cc.Routine.SelectedIndex
         if ($i -lt 0 -or $i -ge $script:RoutineKeys.Count -or $script:RoutineKeys[$i] -notlike 'my:*') { return }
         $name = $script:RoutineKeys[$i].Substring(3)
-        $q = [System.Windows.Forms.MessageBox]::Show($s.FindForm(), "Delete your routine '$name'? Your current numbers stay as they are.", 'Tinop', 'YesNo', 'Question', 'Button2')
-        if ($q -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+        if (-not (Show-Box $s.FindForm() "Delete your routine '$name'? Your current numbers stay as they are." 'Delete' -Careful)) { return }
         Remove-MyRoutine $name
         & $script:ShowRoutine $cc
     })
@@ -716,6 +760,12 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $cancel.Padding = [System.Windows.Forms.Padding]::new((Px 6), (Px 2), (Px 6), (Px 2))
     $cancel.DialogResult = 'Cancel'
     $btns.Controls.Add($ok); $btns.Controls.Add($cancel)
+    # what stops Save, said next to the buttons, in the room that is left there; it goes as soon as you change it
+    $c.Problem = [System.Windows.Forms.Label]::new(); $c.Problem.AutoSize = $true; $c.Problem.UseMnemonic = $false; $c.Problem.ForeColor = Get-ErrorColor
+    $c.Problem.Anchor = 'None'; $c.Problem.Margin = [System.Windows.Forms.Padding]::new((Px 2), 0, (Px 12), 0); $btns.Font = $f.Font
+    $w = $pw - $ok.GetPreferredSize([System.Drawing.Size]::Empty).Width - $cancel.GetPreferredSize([System.Drawing.Size]::Empty).Width - (Px 28)
+    $c.Problem.MinimumSize = [System.Drawing.Size]::new($w, 0); $c.Problem.MaximumSize = [System.Drawing.Size]::new($w, 0)
+    $btns.Controls.Add($c.Problem)
     [void]$outer.Controls.Add($btns)
     $f.AcceptButton = $ok; $f.CancelButton = $cancel
     $f.Controls.Add($outer)
@@ -741,6 +791,10 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     foreach ($x in @($c.LongOn, $c.Hours, $c.CalOn, $c.Eod, $c.Eye, $c.Desk, $c.PauseM, $c.Sound)) { $x.add_CheckedChanged({ & $script:SyncSettings }) }
     $c.Style.add_SelectedIndexChanged({ & $script:SyncSettings })
     & $script:SyncSettings
+    $changed = { $script:SetCtl.Problem.Text = '' }
+    foreach ($x in @($c.Hours, $c.CalOn)) { $x.add_CheckedChanged($changed) }
+    foreach ($x in @($c.Start, $c.End)) { $x.add_SelectedIndexChanged($changed) }
+    $c.CalUrl.add_TextChanged($changed)
     & $script:SyncHotKeys
     Set-SettingsLook $f
     # reopen where you left off (the welcome screen always starts on Schedule)
@@ -749,15 +803,15 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
     $ok.add_Click({
         param($s, $e)
         $cc = $script:SetCtl
-        $p = Get-HoursProblem $cc.Hours.Checked $cc.Start.Text $cc.End.Text
-        if ($p) { & $script:ShowSettingsTab 0; [void]$cc.Start.Focus(); [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $p, 'Tinop'); return }
-        $p = Get-CalendarProblem $cc.CalOn.Checked $cc.CalUrl.Text
-        if ($p) { & $script:ShowSettingsTab 1; [void]$cc.CalUrl.Focus(); [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $p, 'Tinop'); return }
+        $page = 0; $at = $cc.Start; $p = Get-HoursProblem $cc.Hours.Checked $cc.Start.Text $cc.End.Text
+        if (-not $p) { $page = 1; $at = $cc.CalUrl; $p = Get-CalendarProblem $cc.CalOn.Checked $cc.CalUrl.Text }
+        $cc.Problem.Text = $p
+        if ($p) { & $script:ShowSettingsTab $page; [void]$at.Focus(); Send-ScreenReaderNote $cc.Problem $p; return }
         $s.FindForm().DialogResult = [System.Windows.Forms.DialogResult]::OK
     })
     $f.add_Shown({ param($s, $e) $s.Activate() })    # comes to the front, without staying on top of everything
 
-    if ($NoShow) { $f.Dispose(); return }
+    if ($NoShow) { $script:LastSettingsForm = $f; return }
     $script:SettingsOpen = $true
     try { $r = $f.ShowDialog() } finally { $script:SettingsOpen = $false }
 

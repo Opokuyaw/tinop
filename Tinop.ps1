@@ -13,7 +13,7 @@
 #   Popups.ps1          the small note, "Your week" and the heads-up
 #   BreakScreen.ps1     the full-screen break and its animations
 #   Errors.ps1          what happens when something goes wrong, and when Windows shuts down
-#   SettingsWindow.ps1  the Settings and Focus music windows
+#   SettingsWindow.ps1  the Settings and Focus music windows, and Tinop's small box for questions
 #   Updates.ps1         the once-a-day "is there a newer Tinop?" check
 #   Tray.ps1            the tray icon and its menu
 #   SelfTest.ps1        checks run by "Tinop.ps1 -SmokeTest"
@@ -59,7 +59,7 @@ if (-not $SmokeTest) {
     $createdNew = $false
     $script:Mutex = New-Object System.Threading.Mutex -ArgumentList $true, 'Local\Tinop', ([ref]$createdNew)
     if (-not $createdNew) {
-        [void][System.Windows.Forms.MessageBox]::Show('Tinop is already running. Look for the gold T icon near the clock (you may need to click the ^ arrow).', 'Tinop')
+        [void](Show-Box $null 'Tinop is already running. Look for the gold T icon near the clock (you may need to click the ^ arrow).')
         return
     }
 }

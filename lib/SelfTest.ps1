@@ -1046,6 +1046,48 @@ $script:S.HotKeySnooze = 'Ctrl+Alt+Shift+B'; $script:FakeTaken = @('Ctrl+Alt+B')
 Assert ((Get-StartNote).Text -like '*another app*') 'free for a while and then taken again: worth a new note'
 $script:FakeTaken = @(); $script:KeysTold = ''; Save-State; Start-HotKeys
 
+# Tinop's own small box instead of Windows' light one: a question has two buttons, news has one
+& $usual; $press = { param($b) [void][System.Windows.Forms.Button].GetMethod('OnClick', [Reflection.BindingFlags]'Instance, NonPublic').Invoke($b, @([EventArgs]::Empty)) }      # (PerformClick does nothing in a window that isn't showing)
+$parts = { param($f, $kind) $todo = [System.Collections.Queue]::new(); $todo.Enqueue($f); while ($todo.Count) { $x = $todo.Dequeue(); if ($x -is $kind) { $x }; foreach ($y in $x.Controls) { $todo.Enqueue($y) } } }
+$script:FakeYes = $false; $r1 = Show-Box $null "Delete your routine 'R & D'?" 'Delete' -Careful; $box = $script:LastBox; $btn = @(& $parts $box ([System.Windows.Forms.Button])); $lbl = @(& $parts $box ([System.Windows.Forms.Label]))
+Assert ($r1 -eq $false -and $box.BackColor -eq $C_Bg -and $lbl.Count -eq 1 -and $lbl[0].Text -eq "Delete your routine 'R & D'?" -and -not $lbl[0].UseMnemonic -and $lbl[0].ForeColor -eq $C_Text) 'a question comes in a dark box'
+Assert (($btn.Text -join ', ') -eq 'Delete, Cancel' -and $box.ActiveControl.Text -eq 'Cancel' -and $box.AcceptButton.Text -eq 'Cancel' -and $box.CancelButton.Text -eq 'Cancel' -and -not ($btn.BackColor -eq $script:Accents[0])) "something you can't undo: Enter and Esc both mean Cancel, and nothing is green"
+$script:FakeYes = $true; $r1 = Show-Box $null 'Replace it?' 'Replace'; $box = $script:LastBox
+Assert ($r1 -eq $true -and $box.ActiveControl.Text -eq 'Replace' -and $box.ActiveControl.BackColor -eq $script:Accents[0] -and $box.CancelButton.Text -eq 'Cancel') 'any other question: Enter goes ahead, Esc does not'
+[void](Show-Box $null 'News.'); $box = $script:LastBox; Assert ((@(& $parts $box ([System.Windows.Forms.Button])).Text -join ', ') -eq 'OK' -and $box.AcceptButton -eq $box.CancelButton) 'news has one button, and Enter and Esc both close it'
+$script:FakeHighContrast = $true; [void](Show-Box $null 'News.'); $script:FakeHighContrast = $false; Assert ($script:LastBox.BackColor -ne $C_Bg) "with high contrast on it keeps Windows' own colours"
+$script:FakeYes = $false; $script:LastBox = $null; @($script:Tray.ContextMenuStrip.Items | Where-Object { $_.Text -eq 'Exit' })[0].PerformClick()
+Assert ((@(& $parts $script:LastBox ([System.Windows.Forms.Label])).Text -join '') -eq 'Turn off stand-up reminders?' -and $script:LastBox.ActiveControl.Text -eq 'Cancel') 'Exit asks in it, and a stray Enter does not close Tinop'
+
+# your own routines in Settings: replacing and deleting one asks first
+& $usual; $script:S.MyRoutines = @(); [void](Save-MyRoutine 'Deep work' 47 3 $false 3 10); $realName = ${function:Read-RoutineName}; ${function:Read-RoutineName} = { $script:FakeName }; $script:FakeName = 'Deep work'
+Show-Settings -NoShow; $sf = $script:LastSettingsForm; $cc = $script:SetCtl; $cc.Interval.Value = 44; $script:FakeYes = $false; & $press $cc.SaveAs
+Assert ((@(& $parts $script:LastBox ([System.Windows.Forms.Label])).Text -join '') -eq "You already have a routine called 'Deep work'. Replace it?" -and @(Get-MyRoutines)[0].Interval -eq 47) 'the same name again: asked, and Cancel leaves it as it was'
+$script:FakeYes = $true; & $press $cc.SaveAs; Assert (@(Get-MyRoutines).Count -eq 1 -and @(Get-MyRoutines)[0].Interval -eq 44) 'Replace replaces it'
+$cc.Interval.Value = 43; $script:FakeName = 'Balanced'; & $press $cc.SaveAs; Assert ((@(& $parts $script:LastBox ([System.Windows.Forms.Label])).Text -join '') -like "'Balanced' is one of Tinop's own*" -and @(Get-MyRoutines).Count -eq 1) 'a name that is taken by Tinop is explained'
+$cc.Interval.Value = 44; $script:FakeYes = $false; & $press $cc.DelRoutine; Assert ($script:LastBox.ActiveControl.Text -eq 'Cancel' -and @(Get-MyRoutines).Count -eq 1) 'deleting asks, and Cancel keeps it'
+$script:FakeYes = $true; & $press $cc.DelRoutine; Assert (@(Get-MyRoutines).Count -eq 0) 'Delete deletes it'
+$sf.Dispose(); ${function:Read-RoutineName} = $realName; $script:S.MyRoutines = @(); Save-Settings
+
+# what stops Save is said in the window itself, next to the buttons, and goes once you change it
+& $usual; $script:LastBox = $null; Show-Settings -NoShow; $sf = $script:LastSettingsForm; $cc = $script:SetCtl; $was = $sf.PreferredSize
+$cc.Hours.Checked = $true; $cc.Start.SelectedItem = '09:00'; $cc.End.SelectedItem = '09:00'; & $script:ShowSettingsTab 2; & $press $sf.AcceptButton
+Assert ($cc.Problem.Text -like 'The start and end times are the same.*' -and $cc.Problem.ForeColor -eq (Get-ErrorColor) -and $script:SettingsTab -eq 0 -and $sf.DialogResult -eq 'None' -and -not $script:LastBox) "the same time twice: Save waits, and says why ('$($cc.Problem.Text)')"
+Assert ($sf.PreferredSize.Width -eq $was.Width -and $sf.PreferredSize.Height - $was.Height -le (Px 24)) "the window hardly grows for it ($was, now $($sf.PreferredSize))"
+$cc.End.SelectedItem = '17:00'; Assert ($cc.Problem.Text -eq '') 'the words go as soon as you change the time'
+$cc.CalOn.Checked = $true; $cc.CalUrl.Text = 'http://x.com/a.ics'; & $press $sf.AcceptButton; Assert ($cc.Problem.Text -like '*https://*' -and $script:SettingsTab -eq 1 -and $sf.DialogResult -eq 'None') 'a calendar link that will not work: the same'
+$cc.CalUrl.Text = 'https://x.com/a.ics'; Assert ($cc.Problem.Text -eq ''); & $press $sf.AcceptButton; Assert ($sf.DialogResult -eq 'OK') 'and when nothing is wrong, Save saves'; $sf.Dispose()
+# (Focus music: the words under the field itself, so that window, a tall one, doesn't grow past a small screen)
+$script:S.FocusMusicOn = $true; $script:S.FocusMusic = 'https://x.com/a'; Show-MusicSettings $null -NoShow; $mf = $script:LastMusicForm; $mc = $script:MusicCtl
+$tall = $mf.PreferredSize.Height; $about = [string]$mc.LocalHint.Text; $grey = Get-HintColor; $red = Get-ErrorColor
+$mc.Link.Text = ''; & $press $mf.AcceptButton; Assert ($mc.LinkHint.Text -like 'Paste a playlist link*' -and $mc.LinkHint.ForeColor -eq $red -and $mf.DialogResult -eq 'None' -and -not $script:LastBox) "focus music: the words under the field say what is wrong ('$($mc.LinkHint.Text)')"
+$mc.Link.Text = 'https://'; Assert ($mc.LinkHint.Text -notlike 'Paste*' -and $mc.LinkHint.ForeColor -eq $grey) 'until you type'
+& $press $mf.AcceptButton; Assert ($mc.LinkHint.Text -like "That link won't work.*" -and $mc.LinkHint.ForeColor -eq $red -and $mf.PreferredSize.Height -le $tall) "a link that cannot work, and the window does not grow ($tall, now $($mf.PreferredSize.Height))"
+$mc.KLocal.Checked = $true; Assert ($mc.LinkHint.Text -notlike 'That link*' -and $mc.LinkHint.ForeColor -eq $grey) 'or until you choose something else'
+$mc.Local.Text = 'Q:\nowhere'; & $press $mf.AcceptButton; Assert ($mc.LocalHint.Text -like 'Pick a folder*' -and $mc.LocalHint.ForeColor -eq $red -and $mf.PreferredSize.Height -le $tall) 'a folder that is not there: the same'
+$mc.Local.Text = 'Q:\nowhere else'; Assert ($about -like 'A folder*' -and $mc.LocalHint.Text -eq $about -and $mc.LocalHint.ForeColor -eq $grey) 'and the usual words come back'
+$mc.On.Checked = $false; & $press $mf.AcceptButton; Assert ($mf.DialogResult -eq 'OK') 'with focus music off nothing is asked'; $mf.Dispose(); & $usual
+
 # the windows: Settings, the heads-up, the break screen's size, the tray menu
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow

@@ -152,10 +152,7 @@ function Build-Tray {
     $miCheck.Visible = Test-UpdatesSetUp
     $miCheck.add_Click({ try { Start-UpdateCheck -Manual } catch { Write-Log "check update: $_" } })
     $miExit = [System.Windows.Forms.ToolStripMenuItem]::new('Exit')
-    $miExit.add_Click({
-        $r = [System.Windows.Forms.MessageBox]::Show('Turn off stand-up reminders?', 'Tinop', 'YesNo', 'Question', 'Button2')
-        if ($r -eq [System.Windows.Forms.DialogResult]::Yes) { [System.Windows.Forms.Application]::Exit() }
-    })
+    $miExit.add_Click({ if (Show-Box $null 'Turn off stand-up reminders?' 'Turn off' -Careful) { [System.Windows.Forms.Application]::Exit() } })
 
     [void]$m.Items.Add($script:MiStatus)
     [void]$m.Items.Add($script:MiToday)
