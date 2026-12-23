@@ -601,8 +601,8 @@ function Update-Break([double]$delta) {
 
 function Complete-Break {
     $script:BreakLeft = 0
-    Add-Stat 'Done'
     Add-MovedMinutes ($script:BreakTotal / 60)
+    Add-Stat 'Done'                                  # (this saves both)
     if ($script:BreakIsLong) { $script:SessionsSinceLong = 0 } else { $script:SessionsSinceLong++ }
     $today = (Get-TodayStats).Done
     foreach ($ui in Get-BreakUIs) {

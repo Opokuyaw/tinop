@@ -134,22 +134,34 @@ function Update-CycleTarget {
     if ($script:Phase -eq 'Warning') { Hide-Warning; $script:Phase = 'Sitting' }
 }
 
+$script:SettingsFound = $false     # were there saved settings? (if not, this is Tinop's first run)
 function Read-Settings {
     $s = [ordered]@{}
     foreach ($k in $script:Defaults.Keys) { $s[$k] = $script:Defaults[$k] }
-    if (Test-Path $SettingsPath) {
-        try {
-            $j = Get-Content -Path $SettingsPath -Raw | ConvertFrom-Json
-            foreach ($p in $j.PSObject.Properties) { if ($s.Contains($p.Name)) { $s[$p.Name] = $p.Value } }
-            # older versions only had a tick on/off switch
-            if ($j.PSObject.Properties.Name -notcontains 'TickStyle' -and $j.TickSound -eq $false) { $s.TickStyle = 'none' }
-            if (-not $script:TickStyles.Contains([string]$s.TickStyle)) { $s.TickStyle = 'clock' }
-        } catch { Write-Log "settings read: $_" }
+    $r = Read-JsonFile $SettingsPath -Daily
+    $script:SettingsFound = [bool]$r
+    Add-FileNote $r 'Your settings are safe' "Your settings couldn't be read" 'The file got damaged and there was no copy to go back to, so Tinop is using its usual settings. Have a look in Settings.'
+    if ($r.Data) {
+        $j = $r.Data
+        foreach ($p in $j.PSObject.Properties) { if ($s.Contains($p.Name)) { $s[$p.Name] = ConvertTo-Setting $p.Value $script:Defaults[$p.Name] } }
+        # older versions only had a tick on/off switch
+        if ($j.PSObject.Properties.Name -notcontains 'TickStyle' -and $j.TickSound -eq $false) { $s.TickStyle = 'none' }
+        if (-not $script:TickStyles.Contains([string]$s.TickStyle)) { $s.TickStyle = 'clock' }
     }
     $s
 }
+# A saved value, if it's the kind of value this setting holds; otherwise the usual one. (A word where a number belongs
+# would stop Tinop from starting.)
+function ConvertTo-Setting($value, $default) {
+    if ($default -is [array]) {                                  # your routines: each needs a name and its numbers
+        return , @($value | Where-Object { $_.Name -and @(@($_.Interval, $_.Break, $_.LongEvery, $_.LongMin) | Where-Object { $_ -isnot [int] }).Count -eq 0 })
+    }
+    if ($default -is [bool]) { return $(if ($value -is [bool]) { $value } else { $default }) }
+    if ($default -is [int]) { $n = 0; if ([int]::TryParse([string]$value, [ref]$n)) { return $n }; return $default }
+    if ($value -is [string]) { $value } else { $default }
+}
 function Save-Settings {
-    try { $script:S | ConvertTo-Json -Depth 4 | Set-Content -Path $SettingsPath -Encoding UTF8 } catch { Write-Log "settings write: $_" }
+    try { Save-JsonFile $SettingsPath $script:S -Daily } catch { Write-Log "settings write: $_" }
 }
 
 # Less motion: no drifting lights, particles, hopping or confetti, and windows appear without sliding.
@@ -167,22 +179,22 @@ function Get-SlidePx { if (Test-ReducedMotion) { 0 } else { Px 40 } }
 # ---------------------------------------------------------------- stats
 function Read-Stats {
     $h = @{}
-    if (Test-Path $StatsPath) {
-        try {
-            $j = Get-Content -Path $StatsPath -Raw | ConvertFrom-Json
-            foreach ($p in $j.PSObject.Properties) {
-                # Moved (minutes spent on breaks) is only known for days since it started being counted; $null before that.
-                # (A saved null must stay null: [double]$null would quietly turn "unknown" into 0.)
-                $mv = $(if ($null -ne $p.Value.Moved) { [double]$p.Value.Moved } else { $null })
-                # Breaks done but 0 minutes can't happen once minutes are counted (every finished break adds its
-                # minutes): it's a day from before counting began that an earlier version saved as 0. Back to unknown.
-                if ($mv -eq 0 -and [int]$p.Value.Done -gt 0) { $mv = $null }
-                $sh = [int[]]::new(24)
-                if ($p.Value.SnoozeHours) { $i = 0; foreach ($x in @($p.Value.SnoozeHours)) { if ($i -lt 24) { $sh[$i] = [int]$x }; $i++ } }
-                $h[$p.Name] = @{ Done = [int]$p.Value.Done; Skipped = [int]$p.Value.Skipped; Snoozed = [int]$p.Value.Snoozed; Moved = $mv
-                    Sat = [double]$p.Value.Sat; Longest = [double]$p.Value.Longest; SnoozeHours = $sh; Water = [int]$p.Value.Water; Eye = [int]$p.Value.Eye; Wrapped = [int]$p.Value.Wrapped }
-            }
-        } catch { Write-Log "stats read: $_" }
+    $r = Read-JsonFile $StatsPath -Daily
+    Add-FileNote $r 'Your break history is safe' "Your break history couldn't be read" 'The file got damaged and there was no copy to go back to, so counting starts again today. The damaged file is kept as stats.damaged.json.'
+    if (-not $r.Data) { return $h }
+    foreach ($p in $r.Data.PSObject.Properties) {
+        try {                                                      # (one day that makes no sense doesn't lose the others)
+            # Moved (minutes spent on breaks) is only known for days since it started being counted; $null before that.
+            # (A saved null must stay null: [double]$null would quietly turn "unknown" into 0.)
+            $mv = $(if ($null -ne $p.Value.Moved) { [double]$p.Value.Moved } else { $null })
+            # Breaks done but 0 minutes can't happen once minutes are counted (every finished break adds its
+            # minutes): it's a day from before counting began that an earlier version saved as 0. Back to unknown.
+            if ($mv -eq 0 -and [int]$p.Value.Done -gt 0) { $mv = $null }
+            $sh = [int[]]::new(24)
+            if ($p.Value.SnoozeHours) { $i = 0; foreach ($x in @($p.Value.SnoozeHours)) { if ($i -lt 24) { $sh[$i] = [int]$x }; $i++ } }
+            $h[$p.Name] = @{ Done = [int]$p.Value.Done; Skipped = [int]$p.Value.Skipped; Snoozed = [int]$p.Value.Snoozed; Moved = $mv
+                Sat = [double]$p.Value.Sat; Longest = [double]$p.Value.Longest; SnoozeHours = $sh; Water = [int]$p.Value.Water; Eye = [int]$p.Value.Eye; Wrapped = [int]$p.Value.Wrapped }
+        } catch { Write-Log "stats, $($p.Name): $_" }
     }
     $h
 }
@@ -199,7 +211,7 @@ function Get-StatDay([string]$d) {
 # sitting stretch in minutes (Longest), snoozes per hour of the day (SnoozeHours), glasses of water, eye breaks.
 function New-StatDay { @{ Done = 0; Skipped = 0; Snoozed = 0; Moved = 0.0; Sat = 0.0; Longest = 0.0; SnoozeHours = [int[]]::new(24); Water = 0; Eye = 0; Wrapped = 0 } }
 $script:StatsSavedAt = [DateTime]::MinValue
-function Save-Stats { $script:StatsSavedAt = [DateTime]::UtcNow; try { $script:Stats | ConvertTo-Json -Depth 4 | Set-Content -Path $StatsPath -Encoding UTF8 } catch { Write-Log "stats write: $_" } }
+function Save-Stats { $script:StatsSavedAt = [DateTime]::UtcNow; try { Save-JsonFile $StatsPath $script:Stats -Daily -Compact } catch { Write-Log "stats write: $_" } }
 function Add-Stat([string]$Field) {
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
     $day[$Field] = [int]$day[$Field] + 1
@@ -220,8 +232,7 @@ function Format-Glasses([int]$n) { '{0} glass{1}' -f $n, $(if ($n -eq 1) { '' } 
 function Add-MovedMinutes([double]$minutes) {
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
     $day.Moved = [Math]::Round([double]$day.Moved + $minutes, 1)   # an unknown (null) day starts counting here, from 0
-    Save-Stats
-}
+}                                                                    # (saved with the finished break itself: see Complete-Break)
 function Get-TodayStats {
     $d = (Get-Date).ToString('yyyy-MM-dd')
     if ($script:Stats.ContainsKey($d)) { Get-StatDay $d } else { New-StatDay }

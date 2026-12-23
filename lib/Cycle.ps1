@@ -324,23 +324,31 @@ function Get-TomorrowMorning {
     $day.Add($start)
 }
 function Save-State {
-    if ($script:Headless) { return }
     try {
-        $o = @{ PausedUntil = $(if ($script:PausedUntil) { $script:PausedUntil.ToString('o') } else { $null }); HeadsUpSpot = $script:WarnSpot }
-        $o | ConvertTo-Json | Set-Content -Path $StatePath -Encoding UTF8
+        Save-JsonFile $StatePath @{ PausedUntil = $(if ($script:PausedUntil) { $script:PausedUntil.ToString('o') } else { $null }); HeadsUpSpot = $script:WarnSpot }
     } catch { Write-Log "state write: $_" }
 }
 function Read-State {
-    if (-not (Test-Path $StatePath)) { return }
     try {
-        $j = Get-Content -Path $StatePath -Raw | ConvertFrom-Json
-        if ($j.PausedUntil) {
+        $r = Read-JsonFile $StatePath; $j = $r.Data
+        if ($j.PausedUntil -and -not $r.Copy) {                           # (an older copy may be from before you turned Tinop back on)
             $d = [datetime]::Parse($j.PausedUntil, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()
             if ($d -gt (Get-Date)) { $script:PausedUntil = $d; $script:PauseWarned = ($d - (Get-Date)).TotalSeconds -le 60 }
         }
         $hs = $j.HeadsUpSpot                                              # where you last dragged the heads-up
         if ($hs -and $hs.H -in 'L', 'R' -and $hs.V -in 'T', 'B') { $script:WarnSpot = @{ H = [string]$hs.H; X = [int]$hs.X; V = [string]$hs.V; Y = [int]$hs.Y } }
     } catch { Write-Log "state read: $_" }
+}
+# The note when Tinop starts: that it's on (or off until when) - and first, anything you should know about your files.
+function Get-StartNote {
+    if ($script:FileNotes.Count) {
+        $n = @($script:FileNotes)
+        $more = $(if ($n.Count -gt 1) { ' ' + $n[1].Title + '. ' + $n[1].Text } else { '' })
+        $next = $(if ($script:PausedUntil) { 'Tinop is off until ' + (Format-When $script:PausedUntil) + '.' } else { 'Next stand-up in {0} min.' -f $script:S.IntervalMinutes })
+        return @{ Title = $n[0].Title; Text = $n[0].Text + $more + ' ' + $next; Seconds = 20 }
+    }
+    if ($script:PausedUntil) { return @{ Title = 'Tinop is off until ' + (Format-When $script:PausedUntil); Text = 'It will turn back on by itself. Right-click the icon near the clock to turn it on sooner.'; Seconds = 7 } }
+    @{ Title = 'Tinop is on'; Text = 'I will remind you to stand every {0} min. Right-click the icon near the clock for options.' -f $script:S.IntervalMinutes; Seconds = 7 }
 }
 function Set-PauseUntil([datetime]$until) {
     if ($script:Phase -eq 'Break') { return }

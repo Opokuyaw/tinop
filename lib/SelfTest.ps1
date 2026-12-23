@@ -653,6 +653,75 @@ $u = Read-ReleaseInfo (& $rel 'v2.0.0' 'https://evil.example/TinopSetup.exe') '1
 Assert ($u.Url -eq 'https://github.com/me/tinop/releases/latest') "a link outside the repository's own page is never opened"
 Assert (-not (Test-UpdatesSetUp) -or $UpdateRepo -match '/') 'the update check is only on with a repository set'
 
+# safe files: a power cut, a crash or a damaged file doesn't lose your history, settings or routines
+$keepStats = $script:Stats; $keepSet = $script:S; $keepSpot = $script:WarnSpot
+$dayWith = { param([int]$done) $d = New-StatDay; $d.Done = $done; $d }
+$zeros = { param([string]$p) [IO.File]::WriteAllBytes($p, [byte[]]::new(400)) }      # what a power cut leaves of a file being written
+$fresh = { param([string]$name) Get-ChildItem $DataDir -Filter "$name*" -File | Remove-Item -Force; if (Test-Path $BackupDir) { Get-ChildItem $BackupDir -Filter "$name*" | Remove-Item -Force }; $script:FileNotes.Clear() }
+$damaged = Join-Path $DataDir 'stats.damaged.json'
+& $fresh 'stats'
+Assert ((Read-Stats).Count -eq 0 -and $script:FileNotes.Count -eq 0) 'nothing saved yet is not a problem'
+$script:Stats = @{ '2026-12-01' = (& $dayWith 5) }; Save-Stats
+$script:Stats['2026-12-02'] = & $dayWith 3; Save-Stats
+Assert ((Read-Stats).Count -eq 2 -and $script:FileNotes.Count -eq 0) 'history saved and read back'
+& $zeros $StatsPath; $back = Read-Stats
+Assert ($back.Count -ge 1 -and $back['2026-12-01'].Done -eq 5) 'a history file full of zeros (a power cut): the copy from just before is used'
+Assert ((Test-Path $damaged) -and (Get-Item $damaged).Length -eq 400) 'and the damaged file is kept'
+Assert ((Test-Path $StatsPath) -and [IO.File]::ReadAllText($StatsPath) -like '*2026-12-01*') 'and the good copy is in its place again'
+Assert ($script:FileNotes.Count -eq 1 -and $script:FileNotes[0].Title -eq 'Your break history is safe') 'and Tinop will say so'
+$script:Stats = $back; Save-Stats; & $zeros $StatsPath
+Assert ((Read-Stats)['2026-12-01'].Done -eq 5) 'the first save after that does not spoil the good copy'
+foreach ($bad in @(@('an empty file', ''), @('a file cut off half-way', '{"2026-12-01":{"Done":5,'), @('a file with something else in it', '"hello"'))) {
+    & $fresh 'stats'; $script:Stats = @{ '2026-12-01' = (& $dayWith 5) }; Save-Stats; Save-Stats
+    [IO.File]::WriteAllText($StatsPath, $bad[1]); Assert ((Read-Stats)['2026-12-01'].Done -eq 5 -and $script:FileNotes.Count -eq 1) "$($bad[0]) counts as damaged too"
+}
+& $zeros $StatsPath; & $zeros "$StatsPath.bak"
+Assert ((Read-Stats)['2026-12-01'].Done -eq 5) 'with that copy damaged as well, the daily copy is used'
+Get-ChildItem $BackupDir -Filter 'stats*' | Remove-Item -Force; & $zeros $StatsPath; & $zeros "$StatsPath.bak"; $script:FileNotes.Clear()
+Assert ((Read-Stats).Count -eq 0 -and $script:FileNotes[0].Title -eq "Your break history couldn't be read" -and (Test-Path $damaged)) 'nothing left to use: Tinop says so and keeps the damaged file'
+& $fresh 'stats'; $script:Stats = @{ '2026-12-01' = (& $dayWith 5) }; Save-Stats
+[void](New-Item -ItemType Directory -Force $BackupDir); foreach ($i in 1..9) { [IO.File]::WriteAllText((Join-Path $BackupDir "stats-2026-11-0$i.json"), '{}') }
+Save-Stats; Save-Stats; $kept = @(Get-ChildItem $BackupDir -Filter 'stats-*.json' | Sort-Object Name | ForEach-Object { $_.Name })
+Assert ($kept.Count -eq 7 -and $kept[0] -eq 'stats-2026-11-04.json' -and $kept[6] -eq "stats-$((Get-Date).ToString('yyyy-MM-dd')).json") 'one copy a day, the last 7 kept'
+& $fresh 'stats'; $script:Stats = @{ '2026-12-01' = (& $dayWith 5) }; Save-Stats; $script:Stats['2026-12-02'] = & $dayWith 3; Save-Stats
+$lock = [IO.File]::Open($StatsPath, 'Open', 'ReadWrite', 'None')
+$back = Read-Stats; $lock.Dispose()
+Assert ($back['2026-12-01'].Done -eq 5 -and -not (Test-Path $damaged) -and (Read-Stats).Count -eq 2) 'a file another program is holding is not taken for a damaged one'
+Remove-Item $StatsPath; $script:FileNotes.Clear()
+Assert ((Read-Stats)['2026-12-01'].Done -eq 5 -and $script:FileNotes.Count -eq 0) 'stopped in the middle of saving: the version before it is used'
+Save-Stats; Move-Item $StatsPath "$StatsPath.new"; Assert ((Read-Stats).Count -eq 2) 'or the new one, when that was already complete'
+& $fresh 'stats'; [IO.File]::WriteAllText($StatsPath, '{"2026-12-01":{"Done":5},"2026-12-02":{"Done":"lots"},"2026-12-03":{"Done":4}}')
+$back = Read-Stats; Assert ($back['2026-12-01'].Done -eq 5 -and $back['2026-12-03'].Done -eq 4) 'one unreadable day does not lose the others'
+& $fresh 'stats'
+# settings, the same way
+& $fresh 'settings'; $script:S = Read-Settings
+Assert (-not $script:SettingsFound -and $script:S.IntervalMinutes -eq 30) 'no settings yet: a first run, with the usual ones'
+$script:S.DailyGoal = 5; $script:S.CalendarUrl = 'https://example.com/a.ics'; [void](Save-MyRoutine 'Exam week' 40 5 $true 3 15); Save-Settings
+& $zeros $SettingsPath; $s3 = Read-Settings
+Assert ($script:SettingsFound -and $s3.DailyGoal -eq 5 -and $s3.CalendarUrl -eq 'https://example.com/a.ics' -and @($s3.MyRoutines)[0].Name -eq 'Exam week') 'damaged settings: your goal, calendar link and routines come back'
+Assert ($script:FileNotes[0].Title -eq 'Your settings are safe') 'and Tinop will say so'
+& $fresh 'settings'; & $zeros $SettingsPath; $s3 = Read-Settings
+Assert ($script:SettingsFound -and $s3.IntervalMinutes -eq 30 -and $script:FileNotes[0].Title -eq "Your settings couldn't be read") 'settings that cannot be rescued: the usual ones, said plainly, and not taken for a first run'
+[IO.File]::WriteAllText($SettingsPath, '{"IntervalMinutes":"soon","BreakMinutes":3,"Sound":"no","DailyGoal":"6","ActiveStart":null,"TickStyle":["x"],"MyRoutines":[{"Name":"Good","Interval":40,"Break":5,"LongOn":true,"LongEvery":3,"LongMin":15},{"Name":"Broken","Interval":"x"}]}')
+$s3 = Read-Settings
+Assert ($s3.IntervalMinutes -eq 30 -and $s3.BreakMinutes -eq 3 -and $s3.Sound -eq $true -and $s3.DailyGoal -eq 6 -and $s3.ActiveStart -eq '07:00' -and $s3.TickStyle -eq 'clock') 'a setting with a value that makes no sense goes back to the usual one; the others stay'
+Assert (@($s3.MyRoutines).Count -eq 1 -and @($s3.MyRoutines)[0].Name -eq 'Good') 'and so does a routine'
+# what Tinop was doing (turned off until..., where the heads-up was dragged to)
+& $fresh 'state'; $script:WarnSpot = @{ H = 'L'; X = 12; V = 'T'; Y = 34 }; $script:PausedUntil = (Get-Date).AddHours(3); Save-State
+$script:PausedUntil = $null; $script:WarnSpot = $null; Read-State
+Assert ($script:PausedUntil -gt (Get-Date).AddHours(2) -and $script:WarnSpot.X -eq 12) 'turned off until a time, and the heads-up''s place, are remembered'
+$script:PausedUntil = $null; Save-State; & $zeros $StatePath; $script:WarnSpot = $null; Read-State
+Assert ($script:WarnSpot.X -eq 12 -and -not $script:PausedUntil) 'if that file is damaged: the place comes back, an old "turned off" does not'
+# the note when Tinop starts
+$script:FileNotes.Clear(); Assert ((Get-StartNote).Title -eq 'Tinop is on') 'normally: Tinop is on'
+[void]$script:FileNotes.Add(@{ Title = 'Your break history is safe'; Text = 'It is.' }); $sn = Get-StartNote
+Assert ($sn.Title -eq 'Your break history is safe' -and $sn.Text -like 'It is.*30 min*') 'after a rescue: that comes first, and Tinop still says when it will remind you'
+[void]$script:FileNotes.Add(@{ Title = 'Your settings are safe'; Text = 'They are.' }); $sn = Get-StartNote
+Assert ($sn.Title -eq 'Your break history is safe' -and $sn.Text -like 'It is. Your settings are safe. They are. Next*') 'both at once: one note'
+$script:FileNotes.Clear(); $script:PausedUntil = (Get-Date).AddMinutes(30); Assert ((Get-StartNote).Title -like 'Tinop is off until*') 'turned off: says until when'
+$script:PausedUntil = $null; $script:S = $keepSet; $script:Stats = $keepStats; $script:WarnSpot = $keepSpot; & $fresh 'settings'; & $fresh 'state'; Save-Stats; Save-Settings
+
+# the windows: Settings, the heads-up, the break screen's size, the tray menu
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow
 Assert ((Fnt 8).Size -ge 9 -and (Fnt 12).Size -eq 12) 'no text smaller than 9 pt'
