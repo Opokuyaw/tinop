@@ -85,6 +85,12 @@ public static class SubNative {
         return NotificationState() == 6;
     }
 
+    // Is there an app that opens links like "spotify:..."? (An app that was removed can leave its link type behind.)
+    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] private static extern int AssocQueryString(int flags, int what, string assoc, string extra, System.Text.StringBuilder s, ref uint len);
+    public static bool LinkApp(string scheme) {
+        try { System.Text.StringBuilder s = new System.Text.StringBuilder(512); uint n = 512; return AssocQueryString(0x1000, 4, scheme, null, s, ref n) == 0 && s.Length > 0; } catch { return false; }     // 0x1000: it's a link type, 4: the app's name
+    }
+
     // A time zone name as calendars write it ("Africa/Accra") -> Windows' own name for it, or "" (icu.dll is part of Windows 10 and 11).
     [DllImport("icu.dll", CharSet = CharSet.Unicode)] private static extern int ucal_getWindowsTimeZoneID(string id, int len, System.Text.StringBuilder name, int max, ref int status);
     public static string WindowsZone(string id) {
@@ -356,6 +362,89 @@ public static class Mark {
         }
     }
 }
+// ---- the music app's window. YouTube Music (installed from Chrome or Edge) doesn't even make its player while nobody
+// can see its page, and a window that opens behind the one you're working in is out of sight: the music never started.
+// So Tinop lets a corner of it show, a few pixels at the edge of the screen, until the music plays, and then minimises
+// it. That never takes the keyboard, and the window opens again where it was.
+public static class MusicWindow {
+    const int Corner = 12;
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct Place { public int Size, Flags, Show; public Point Min, Max; public Rect Normal; }
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point p, int none);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, int what);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref Place p);
+    [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref Place p);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
+
+    static string Title(IntPtr h) { System.Text.StringBuilder s = new System.Text.StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+    public static string[] Titles() {                                                  // of every open window
+        List<string> all = new List<string>();
+        EnumWindows(delegate(IntPtr h, IntPtr l) { if (IsWindowVisible(h)) { string t = Title(h); if (t != "") all.Add(t); } return true; }, IntPtr.Zero);
+        return all.ToArray();
+    }
+    // The window of an app installed from Chrome or Edge, by its title (0: none). Not a browser window that shows the same site.
+    public static long Find(string title) {
+        long found = 0;
+        EnumWindows(delegate(IntPtr h, IntPtr l) {
+            if (!IsWindowVisible(h)) return true;
+            System.Text.StringBuilder c = new System.Text.StringBuilder(64); GetClassName(h, c, 64); string t = Title(h);
+            if (c.ToString() != "Chrome_WidgetWin_1" || t.IndexOf(title, StringComparison.OrdinalIgnoreCase) < 0) return true;
+            foreach (string b in new string[] { "Google Chrome", "Edge", "Brave", "Vivaldi", "Opera", "Chromium" }) if (t.EndsWith(b, StringComparison.OrdinalIgnoreCase)) return true;
+            found = h.ToInt64(); return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static bool Exists(long h) { return IsWindow(new IntPtr(h)); }
+    // Minimised, completely behind other windows, or outside every screen? (Looks at a grid of points: does any of them show this window?)
+    public static bool OutOfSight(long window) {
+        IntPtr h = new IntPtr(window); Rect r;
+        if (IsIconic(h)) return true;
+        if (!GetWindowRect(h, out r)) return false;
+        for (int i = 1; i < 16; i++) for (int j = 1; j < 16; j++) {
+            Point p = new Point(r.L + (r.R - r.L) * i / 16, r.T + (r.B - r.T) * j / 16);
+            if (MonitorFromPoint(p, 0) != IntPtr.Zero && GetAncestor(WindowFromPoint(p), 2) == h) return false;
+        }
+        return true;
+    }
+
+    static IntPtr shown; static Place was;                                             // the window whose corner shows now, and its own place
+    // False if it can't be done yet (a program that is still starting doesn't answer).
+    public static bool ShowCorner(long window) {
+        IntPtr h = new IntPtr(window), answer;
+        if (shown != IntPtr.Zero || SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 300, out answer) == IntPtr.Zero) return false;
+        was = new Place(); was.Size = Marshal.SizeOf(typeof(Place)); if (!GetWindowPlacement(h, ref was)) return false;
+        // the bottom right corner of the screen furthest to the right, so nothing of it shows on another screen
+        Screen s = Screen.PrimaryScreen; Rectangle a = s.WorkingArea, b = s.Bounds;    // (a window's saved place counts from the main screen's working area)
+        foreach (Screen o in Screen.AllScreens) if (o.Bounds.Right > s.Bounds.Right || (o.Bounds.Right == s.Bounds.Right && o.Bounds.Bottom > s.Bounds.Bottom)) s = o;
+        Place p = was; p.Flags = 0; p.Show = 7;                                        // 7: minimised, 4: shown - both without taking the keyboard
+        p.Normal.L = s.WorkingArea.Right - Corner - (a.X - b.X); p.Normal.R = p.Normal.L + was.Normal.R - was.Normal.L;
+        p.Normal.T = s.WorkingArea.Bottom - Corner - (a.Y - b.Y); p.Normal.B = p.Normal.T + was.Normal.B - was.Normal.T;
+        shown = h; ShowWindow(h, 7); SetWindowPlacement(h, ref p);
+        SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); ShowWindow(h, 4);           // on top
+        return true;
+    }
+    public static bool YouWentToIt() { return shown != IntPtr.Zero && GetForegroundWindow() == shown; }
+    public static void PutBack() {
+        IntPtr h = shown; shown = IntPtr.Zero; if (h == IntPtr.Zero || !IsWindow(h)) return;
+        bool max = was.Show == 3 || (was.Flags & 2) != 0, yours = GetForegroundWindow() == h; Place p = was;
+        SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x13);                             // no longer on top
+        if (yours) { p.Show = max ? 3 : 1; p.Flags = 0; } else { ShowWindow(h, 7); p.Show = 7; p.Flags = max ? 2 : 0; }     // (2: maximised again when you open it)
+        SetWindowPlacement(h, ref p);
+    }
+}
+
 // ---- reading a calendar file (.ics, RFC 5545): its events, and the days a repeating one falls on. (Compiled, because
 // a calendar can hold years of events and Tinop reads it every 15 minutes.) Calendar.ps1 makes meetings out of them.
 public class IcsTime { public string Value = "", Tzid = ""; public bool IsDate; }      // a time as written, its time zone, and whether it's just a day

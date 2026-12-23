@@ -215,10 +215,12 @@ function Update-Tray([switch]$Menu) {
 # ---------------------------------------------------------------- keyboard shortcuts (work in any app)
 # One for a break now, one to snooze the heads-up or the break on screen (Ctrl+Alt+B and Ctrl+Alt+S unless you
 # change them in Settings). A combination that types a letter on your keyboard is never used: on many European
-# layouts AltGr is Ctrl+Alt, so Ctrl+Alt+S is how you type a letter there.
+# layouts AltGr is Ctrl+Alt, so Ctrl+Alt+S is how you type a letter there. For that, and for keys that another app
+# already has, Tinop uses the same keys with Shift added.
 $script:HotKeys = $null
-$script:HotKeyFails = @()
 $script:HotKeyPlan = @()
+$script:KeysTold = ''           # the taken keys you've been told about (kept in state.json)
+$script:FakeTaken = @()         # (for the self-test)
 $script:HotKeyActions = @(
     @{ Id = 1; Setting = 'HotKeyBreak';  What = 'a break now' }
     @{ Id = 2; Setting = 'HotKeySnooze'; What = 'snooze' }
@@ -256,14 +258,20 @@ function Get-HotKeyTyped($hk) {
     if ($script:Headless) { if ($script:FakeTyped) { return $script:FakeTyped[$hk.Text] }; return $null }
     [SubNative]::ComboTypes([uint32]$hk.Mods, [uint32][int]$hk.Key)
 }
+# The same keys with Shift added, or nothing if they have it already or that types a letter on this keyboard.
+function Add-Shift($hk) {
+    if ($hk.Mods -band 4) { return }
+    $s = @{ Mods = $hk.Mods -bor 4; Key = $hk.Key; Text = Format-HotKey ($hk.Mods -bor 4) $hk.Key }
+    if (-not (Get-HotKeyTyped $s)) { $s }
+}
 # Which keys each action gets: the ones you chose, or, if they type a letter on this keyboard, the same keys with
-# Shift added (when that doesn't type one too). Each entry's Note says why, for Settings. -Try only works it out.
+# Shift added. Each entry's Note says why, for Settings. -Try only works it out.
 function Resolve-HotKeys([string[]]$wants, [switch]$Try) {
     $plan = @()
     for ($i = 0; $i -lt $script:HotKeyActions.Count; $i++) {
         $a = $script:HotKeyActions[$i]
         $want = $(if ($wants) { [string]$wants[$i] } else { [string]$script:S[$a.Setting] }).Trim()
-        $p = @{ Id = $a.Id; What = $a.What; Want = $want; Use = $null; Note = '' }
+        $p = @{ Id = $a.Id; What = $a.What; Want = $want; Use = $null; Note = ''; Taken = '' }
         $hk = ConvertFrom-HotKey $want
         if (-not $want) { }
         elseif (-not $hk) { $p.Note = "$want can't be a shortcut: use Ctrl, Alt or the Windows key with one other key" }
@@ -271,8 +279,8 @@ function Resolve-HotKeys([string[]]$wants, [switch]$Try) {
             $typed = Get-HotKeyTyped $hk
             if (-not $typed) { $p.Use = $hk }
             else {
-                $alt = $(if (-not ($hk.Mods -band 4)) { @{ Mods = $hk.Mods -bor 4; Key = $hk.Key; Text = Format-HotKey ($hk.Mods -bor 4) $hk.Key } })
-                if ($alt -and -not (Get-HotKeyTyped $alt)) { $p.Use = $alt; $p.Note = "$($hk.Text) types `"$typed`" on your keyboard, so Tinop uses $($alt.Text) for $($a.What)" }
+                $alt = Add-Shift $hk
+                if ($alt) { $p.Use = $alt; $p.Note = "$($hk.Text) types `"$typed`" on your keyboard, so Tinop uses $($alt.Text) for $($a.What)" }
                 else { $p.Note = "$($hk.Text) types `"$typed`" on your keyboard, so it isn't used. Pick other keys for $($a.What)" }
             }
         }
@@ -284,26 +292,37 @@ function Resolve-HotKeys([string[]]$wants, [switch]$Try) {
 }
 # The keys in use for an action (1 a break now, 2 snooze), or '' if it has none.
 function Get-HotKeyText([int]$id) { foreach ($p in $script:HotKeyPlan) { if ($p.Id -eq $id -and $p.Use) { return $p.Use.Text } }; '' }
+# Asks Windows for the keys; $false if another app has them.
+function Register-HotKey([int]$id, $hk) {
+    if ($script:Headless) { return $script:FakeTaken -notcontains $hk.Text }
+    $script:HotKeys.Add($id, $hk.Mods, $hk.Key)
+}
 function Start-HotKeys {
-    $script:HotKeyFails = @()
     if ($script:S.HotKeysOn) { $plan = Resolve-HotKeys } else { $script:HotKeyPlan = @(); $plan = @() }
-    if (-not $script:Headless) {
-        try {
-            if ($script:HotKeys) { $script:HotKeys.Clear() }
-            else {
-                $script:HotKeys = [HotKeys]::new()
-                $script:HotKeys.add_Pressed({ try { Invoke-HotKey $script:HotKeys.LastId } catch { Write-Log "shortcut: $_" } })
-            }
-            foreach ($p in $plan) {
-                if ($p.Use -and -not $script:HotKeys.Add($p.Id, $p.Use.Mods, $p.Use.Key)) {
-                    $script:HotKeyFails += $p.Use.Text; $p.Note = "$($p.Use.Text) is already used by another app. Pick other keys for $($p.What)"; $p.Use = $null
-                }
-            }
-            if ($script:HotKeyFails) { Write-Log ('shortcuts already used by another app: ' + ($script:HotKeyFails -join ', ')) }
-        } catch { Write-Log "shortcuts: $_" }
-    }
+    try {
+        if ($script:Headless) { }
+        elseif ($script:HotKeys) { $script:HotKeys.Clear() }
+        else {
+            $script:HotKeys = [HotKeys]::new()
+            $script:HotKeys.add_Pressed({ try { Invoke-HotKey $script:HotKeys.LastId } catch { Write-Log "shortcut: $_" } })
+        }
+        foreach ($p in $plan) {
+            if (-not $p.Use -or (Register-HotKey $p.Id $p.Use)) { continue }
+            $alt = Add-Shift $p.Use; $p.Taken = $p.Use.Text; $p.Use = $null
+            if ($alt -and @($plan | Where-Object { $_.Use -and $_.Use.Text -eq $alt.Text }).Count -eq 0 -and (Register-HotKey $p.Id $alt)) {
+                $p.Use = $alt; $p.Note = "$($p.Taken) is already used by another app, so Tinop uses $($alt.Text) for $($p.What)"
+            } else { $p.Note = "$($p.Taken) is already used by another app. Pick other keys for $($p.What)" }
+        }
+    } catch { Write-Log "shortcuts: $_" }
     foreach ($p in $plan) { if ($p.Note) { Write-Log "shortcut: $($p.Note)" } }
     if ($script:MiNow) { $b = Get-HotKeyText 1; $script:MiNow.ShortcutKeyDisplayString = $b; $script:MiNow.ShowShortcutKeys = [bool]$b }
+}
+# News for the note at start: keys that another app has. Said once, until that changes.
+function Get-HotKeyNews {
+    $taken = @($script:HotKeyPlan | Where-Object { $_.Taken }); $now = @($taken | ForEach-Object { $_.Taken }) -join ', '
+    if ($now -eq $script:KeysTold) { return '' }
+    $script:KeysTold = $now; Save-State
+    @($taken | ForEach-Object { ' ' + $_.Note + '.' }) -join ''
 }
 function Invoke-HotKey([int]$id) {
     if ($id -eq 1) {

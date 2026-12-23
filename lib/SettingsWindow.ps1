@@ -50,7 +50,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $indent = { param($ctl, [int]$top = 0, [int]$bottom = 0) $ctl.Margin = [System.Windows.Forms.Padding]::new((Px 22), (Px $top), 0, (Px $bottom)); $ctl }
     $flow = { $p = [System.Windows.Forms.FlowLayoutPanel]::new(); $p.AutoSize = $true; $p.WrapContents = $false; $p }
     $m = @{}
-    $m.On = [System.Windows.Forms.CheckBox]::new(); $m.On.Text = 'Play my focus music when a focus session starts'; $m.On.AutoSize = $true
+    $m.On = [System.Windows.Forms.CheckBox]::new(); $m.On.Text = 'Play my focus music'; $m.On.AutoSize = $true
     $m.On.Checked = [bool]$script:S.FocusMusicOn; $m.On.Margin = [System.Windows.Forms.Padding]::new(0, 0, 0, (Px 8))
     $t.Controls.Add($m.On)
     # everything below greys out while focus music is off
@@ -114,7 +114,8 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     foreach ($k in $script:MusicWhen.Keys) { [void]$m.When.Items.Add($script:MusicWhen[$k]) }
     $m.When.SelectedIndex = [Math]::Max(0, @($script:MusicWhen.Keys).IndexOf([string]$script:S.FocusMusicWhen))
     $b.Controls.Add($m.When)
-    $b.Controls.Add((& $hint 'Starting work: Tinop starting, turning back on, or you coming back after being away. Music that is already playing is left alone.'))
+    $m.WhenHint = & $hint ''
+    $b.Controls.Add($m.WhenHint)
     $t.Controls.Add($b)
 
     $btns = [System.Windows.Forms.FlowLayoutPanel]::new(); $btns.AutoSize = $true; $btns.WrapContents = $false; $btns.Dock = 'Fill'
@@ -142,6 +143,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
         $mc.LocalRow.Enabled = $on -and $mc.KLocal.Checked; $mc.VolRow.Enabled = $on -and $mc.KLocal.Checked
         $mc.Link.Enabled = $on -and $mc.KLink.Checked
         $mc.LinkHint.Text = Get-MusicLinkHint $mc.Link.Text
+        $mc.WhenHint.Text = Get-MusicWhenHint @($script:MusicWhen.Keys)[[Math]::Max(0, $mc.When.SelectedIndex)]
         $both = -not $mc.KLast.Checked
         $mc.StartHead.Visible = $both; $mc.StartBox.Visible = $both
     }
@@ -151,6 +153,7 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
     $f.add_Shown({ param($s, $e) $s.Activate() })
     foreach ($c in @($m.On, $m.KLocal, $m.KLink, $m.KLast)) { $c.add_CheckedChanged({ & $script:SyncMusic }) }
     $m.Link.add_TextChanged({ & $script:SyncMusic })
+    $m.When.add_SelectedIndexChanged({ & $script:SyncMusic })
     $m.Vol.add_ValueChanged({
         $mc = $script:MusicCtl; $mc.VolPct.Text = '{0}%' -f $mc.Vol.Value
         Set-FolderMusicVolume $mc.Vol.Value   # hear it while sliding
@@ -174,7 +177,8 @@ function Show-MusicSettings($owner, [switch]$NoShow) {
         $mc = $script:MusicCtl; $target = & $mc.GetTarget
         $problem = $(if (-not $mc.On.Checked) { $null }
             elseif ($mc.KLocal.Checked -and -not (Test-MusicFolder $target)) { 'Pick a folder of music, a song or a playlist file on this PC (Folder... or File...).' }
-            elseif ($mc.KLink.Checked -and -not $target) { 'Paste a playlist link, or choose another option.' })
+            elseif ($mc.KLink.Checked -and -not $target) { 'Paste a playlist link, or choose another option.' }
+            elseif ($mc.KLink.Checked -and -not (Test-MusicLink $target)) { "That link won't work. In the app or website: Share > Copy link, then paste it here." })
         if ($problem) { [void][System.Windows.Forms.MessageBox]::Show($s.FindForm(), $problem, 'Tinop'); return }
         $s.FindForm().DialogResult = [System.Windows.Forms.DialogResult]::OK
     })
@@ -609,7 +613,7 @@ function Show-Settings([switch]$FirstRun, [switch]$NoShow) {
         if ($on) {
             foreach ($p in (Resolve-HotKeys @($cc.HkBreak.Text, $cc.HkSnooze.Text) -Try)) {
                 if ($p.Note) { $notes += $p.Note }
-                elseif ($p.Use -and $script:HotKeyFails -contains $p.Use.Text) { $notes += "$($p.Use.Text) is already used by another app. Pick other keys for $($p.What)" }
+                else { $notes += @($script:HotKeyPlan | Where-Object { $_.Taken -and $p.Use -and $_.Taken -eq $p.Use.Text -and $_.Id -eq $p.Id } | ForEach-Object { $_.Note }) }     # (another app has them)
             }
         }
         $cc.HkNote.Text = (@('Click a box, then press the keys you want. Backspace clears it.') + $notes) -join "`n"

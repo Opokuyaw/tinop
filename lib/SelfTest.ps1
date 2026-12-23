@@ -4,6 +4,7 @@
 
 function Assert($cond, [string]$what) { if (-not $cond) { throw "FAILED: $what" } }
 function Step-Tick([int]$n = 1) { for ($i = 0; $i -lt $n; $i++) { $script:LastTick = [DateTime]::UtcNow.AddSeconds(-1); Invoke-Tick } }
+function Test-Call([scriptblock]$b) { try { & $b } catch { "error: $($_.Exception.Message)" } }                  # (what it returns, or its error)
 $script:S.Sound = $false; $script:S.NaturalPause = $false   # (tested on its own below)
 Build-Tray
 $script:S.IntervalMinutes = 1; $script:S.WarnSeconds = 30; $script:S.BreakMinutes = 1; $script:S.MaxSnoozes = 2
@@ -277,8 +278,6 @@ $script:LoginMusicDone = $false; $script:FakeWithWindows = $true; $keepAt = $scr
 Request-FocusMusic 'start'; Assert ($script:MusicRequests.Count -eq 0) 'not hours after the laptop started (Tinop was off or outside your hours then)'
 $script:TinopStartedAt = $keepAt; $script:FakeWithWindows = $false
 Assert (@($script:MusicLogLines -match 'not playing - Tinop wasn''t started with Windows').Count -and @($script:MusicLogLines -match 'not playing - more than 30 min').Count -and @($script:MusicLogLines -match '^start: starting your music').Count) 'music.log says why music did or did not play'
-$fakeChrome = [pscustomobject]@{ SourceAppUserModelId = 'Chrome' }
-Assert ((Test-IsMyPlayer $fakeChrome 'cinhi[a-p]*knlkffjgod' $true) -and -not (Test-IsMyPlayer $fakeChrome 'cinhi[a-p]*knlkffjgod' $false)) 'the YouTube Music app''s player (listed as Chrome) is yours while its window is open'
 $script:S.FocusMusic = 'D:\Some music'
 Request-FocusMusic 'manual'; Assert ($script:MusicRequests.Count -eq 1) 'Play now always works'
 Assert ($script:LastMusicTarget -eq 'D:\Some music') 'Tinop plays the music you chose (not just whatever played last)'
@@ -562,7 +561,6 @@ $sw = [Diagnostics.Stopwatch]::StartNew(); $n = Set-CalendarText ($sb.ToString()
 Assert ($n -eq 1500 -and $script:CalEvents.Count -gt 50 -and $sw.Elapsed.TotalSeconds -lt 3) "a calendar with 1500 events is read without freezing Tinop ($([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s)"
 $script:CalRaw = @(); $script:CalEvents = @()
 
-function Test-Call([scriptblock]$b) { try { & $b } catch { "error: $($_.Exception.Message)" } }
 Assert ((Test-Call { [SubNative]::WindowsZone('Africa/Accra') }) -eq 'Greenwich Standard Time' -and (Test-Call { [SubNative]::WindowsZone('Nowhere/Land') }) -eq '') 'names like Africa/Accra are translated by the code Tinop already has (no two-second wait at the first read)'
 $script:CalTask = [System.Threading.Tasks.TaskCompletionSource[string]]::new().Task; $script:CalTaskAt = [DateTime]::UtcNow.AddMinutes(-1)
 $r1 = Test-Call { Test-CalendarReading }; $script:CalTaskAt = [DateTime]::UtcNow.AddMinutes(-6); $r2 = Test-Call { Test-CalendarReading }
@@ -866,6 +864,104 @@ Start-Break; $script:BreakPlain = New-PlainBreak ([System.Drawing.Rectangle]::ne
 $real = ${function:Open-BreakScreens}; ${function:Open-BreakScreens} = { $false }; Reset-Cycle; $done = [int](Get-TodayStats).Done; Start-Break; ${function:Open-BreakScreens} = $real
 Assert ($script:Phase -eq 'Sitting' -and -not $script:BreakActive -and [int](Get-TodayStats).Done -eq $done -and $script:LastToast -eq 'Time to stand up') 'no screen at all: a note instead, and it does not count as a break'
 $script:ErrorTimes = @(); $script:RestartWanted = $false; & $usual
+
+# focus music: only your music is started, and an app that opened out of sight starts too
+& $usual; $script:FakeBusy = ''
+$fakes = @{
+    'Get-MediaAlbum' = { param($session) [string]$session.Album }; 'Get-MediaManager' = { $script:FakeMgr }; 'Wait-MediaOp' = { param($op, $kind) }
+    'Start-Process' = { $script:Opened++; if ($script:OpensWindow) { $script:FakeWin = 77 } }; 'Test-MusicAppOpen' = { param($target) $target -like '*music.youtube.com*' -and [bool]$script:FakeWin }
+    'Resolve-MusicTarget' = { param($target) if ($target -like '*music.youtube.com*') { @{ File = 'x'; Args = 'x' } } else { $target } }
+    'Find-MusicWindow' = { $script:FakeWin }; 'Test-MusicWindow' = { param($h) $script:FakeWin -eq $h }; 'Test-MusicOutOfSight' = { param($h) $script:FakeHidden }
+    'Show-MusicCorner' = { param($h) $script:Corner = $h; $true }; 'Restore-MusicWindow' = { $script:Corner = 0 }
+}
+$real = @{}; foreach ($n in $fakes.Keys) { $real[$n] = $(if (Test-Path "function:$n") { (Get-Item "function:$n").ScriptBlock }); Set-Item "function:script:$n" $fakes[$n] }
+$pl = {
+    param([string]$id, [string]$st = 'Paused', [string]$album = '', [string]$type = 'Music')
+    $o = [pscustomobject]@{ SourceAppUserModelId = $id; T = $type; St = $st; Album = $album }
+    $o | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackType = $this.T; PlaybackStatus = $this.St } }
+    $o | Add-Member ScriptMethod TryPlayAsync { $script:Pressed += $this.SourceAppUserModelId; $this.St = 'Playing' }; $o
+}
+$recorder = 'Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe!App'; $ytId = 'Chrome._crx_cinhiknlkffjgod.UserData.Profile3'; $yt = 'https://music.youtube.com/playlist?list=PLx'; $web = 'https://www.youtube.com/playlist?list=PLx'
+Assert (-not (Test-MusicPlayer (& $pl $recorder)) -and -not (Test-MusicPlayer (& $pl 'Claude_pzs8sxrjxfjjc!Claude')) -and (Test-MusicPlayer (& $pl 'SomePlayer.exe' 'Paused' 'An album'))) 'a voice recording or a chat is not music, even when Windows calls it that'
+# one request from start to finish: $list = the players Windows shows, $n = how many steps of 1.5 s
+$go = {
+    param([string]$why, [string]$target, $list, [int]$n = 3, [scriptblock]$each = {})
+    $script:FakeMgr = [pscustomobject]@{ List = [System.Collections.ArrayList]@($list) }
+    $script:FakeMgr | Add-Member ScriptMethod GetSessions { $this.List.ToArray() }; $script:FakeMgr | Add-Member ScriptMethod GetCurrentSession { $this.List | Select-Object -First 1 }
+    $script:Pressed = @(); $script:Opened = 0; $script:LastToast = ''; $script:MusicLogLines.Clear()
+    $script:Music = @{ Why = $why; Target = $target; Start = 'playlist'; Keyword = $(if ($target -eq $yt) { 'cinhi[a-p]*knlkffjgod' } else { '' }); Tries = 0; Presses = 0; Launched = $false; Before = @() }
+    for ($i = 1; $i -le $n -and $script:Music; $i++) { Step-FocusMusic; & $each $i }
+}
+$ready = $script:MediaReady; $script:MediaReady = $true; $script:FakeWin = 0; $script:FakeHidden = $false; $script:OpensWindow = $true; $script:Corner = 0; $script:MusicPlayer = ''
+$script:MusicOpened = $yt; $script:MusicOpenedOn = (Get-Date).Date; $script:FakeWin = 77
+& $go 'break' $yt @((& $pl $recorder), (& $pl 'Chrome')) 3; Assert ($script:Pressed.Count -eq 0) "a paused voice recording or video is never started as your music ('$($script:Pressed -join ', ')')"
+& $go 'break' $yt @((& $pl $recorder), (& $pl $ytId)) 3; Assert (($script:Pressed -join ',') -eq $ytId) "your music app is carried on with ('$($script:Pressed -join ', ')')"
+& $go 'break' $yt @((& $pl 'Chrome' 'Paused' 'Lofi')) 3; Assert (($script:Pressed -join ',') -eq 'Chrome') 'also when Windows lists it as Chrome: it names an album, a video does not'
+& $go 'start' '' @((& $pl $recorder), (& $pl 'Chrome'), (& $pl 'Spotify.exe')) 3; Assert (($script:Pressed -join ',') -eq 'Spotify.exe') "nothing chosen: the last music, not a recording or a video ('$($script:Pressed -join ', ')')"
+& $go 'start' '' @((& $pl $recorder), (& $pl 'Chrome')) 3; Assert ($script:Pressed.Count -eq 0) 'by itself Tinop never starts a video'
+& $go 'manual' '' @((& $pl $recorder), (& $pl 'Chrome')) 3; Assert (($script:Pressed -join ',') -eq 'Chrome') "Play now may, but not a recording ('$($script:Pressed -join ', ')')"
+# a link that plays in a browser tab: carried on with there, not opened a second time
+$script:FakeWin = 0; $script:MusicOpened = $null; $script:MusicOpenedOn = $null; $script:OpensWindow = $false; $late = & $pl 'MSEdge' 'Playing'
+& $go 'start' $web @() 6 { param($i) if ($i -eq 4) { [void]$script:FakeMgr.List.Add($late) } }; $r1 = $script:Opened; $late.St = 'Paused'
+& $go 'break' $web @((& $pl $recorder), $late) 3; Assert ($r1 -eq 1 -and $script:Opened -eq 0 -and ($script:Pressed -join ',') -eq 'MSEdge') "a playlist in a browser tab is carried on with there, not opened again ($r1, $($script:Opened), '$($script:Pressed -join ', ')')"
+# the app opens behind the window you're working in: YouTube Music makes no player while it is out of sight
+$script:MusicOpened = $null; $script:MusicOpenedOn = $null; $script:OpensWindow = $true; $script:FakeWin = 0; $script:FakeHidden = $true; $script:CornerAt = 0
+& $go 'start' $yt @() 12 { param($i) if ($script:Corner -and -not $script:CornerAt) { $script:CornerAt = $i }; if ($script:CornerAt -and $i -eq $script:CornerAt + 3) { [void]$script:FakeMgr.List.Add((& $pl $ytId 'Playing')) } }
+Assert ($script:Opened -eq 1 -and $script:CornerAt -ge 3 -and $script:CornerAt -le 6) "opened out of sight: after a few seconds a corner of it shows, so it can start (step $($script:CornerAt))"
+Assert ($script:Corner -eq 0 -and -not $script:Music -and @($script:MusicLogLines -match 'playing now').Count -eq 1) 'and once it plays, it is tucked away again'
+$script:MusicOpened = $null; $script:FakeWin = 0; $script:CornerAt = 0; $script:FakeBusy = 'fullscreen'
+& $go 'start' $yt @() 12 { param($i) if ($script:Corner) { $script:CornerAt = $i } }; Assert ($script:CornerAt -eq 0) 'never on top of a full-screen app'
+$script:FakeBusy = ''; $script:MusicOpened = $null; $script:FakeWin = 0; $script:FakeHidden = $false
+& $go 'start' $yt @() 12 { param($i) if ($script:Corner) { $script:CornerAt = $i } }; Assert ($script:CornerAt -eq 0) 'a window you can see stays as it is'
+# a laptop that has just started is slow: wait 90 seconds, not 30
+$script:MusicOpened = $null; $script:FakeWin = 0; & $go 'start' $yt @() 40; Assert ([bool]$script:Music -and -not $script:LastToast) 'after a minute Tinop is still waiting for the app'
+& $go 'start' $web @() 70; Assert (-not $script:Music -and $script:LastToast -eq 'Focus music is open') "then it gives up and says so ('$($script:LastToast)')"
+$script:MusicOpened = $null; $script:FakeWin = 0; & $go 'start' $yt @() 12 { param($i) if ($i -eq 6) { $script:FakeWin = 0 } }; Assert (-not $script:Music -and -not $script:LastToast) 'you close the app meanwhile: Tinop stops, without a word'
+# already open, but it never got to play because nobody saw it
+$script:FakeWin = 77; $script:FakeHidden = $true; $script:CornerAt = 0; & $go 'start' $yt @() 20 { param($i) if ($script:Corner -and -not $script:CornerAt) { $script:CornerAt = $i } }
+Assert ($script:Opened -eq 0 -and $script:CornerAt -gt 0 -and $script:Corner -eq 0 -and -not $script:Music -and @($script:MusicLogLines -match 'nothing to play').Count -eq 1) "already open out of sight: no second one, but a corner shows for a while ($($script:CornerAt))"
+$script:FakeHidden = $false; & $go 'manual' $yt @() 3; Assert ($script:Opened -eq 0 -and -not $script:Music -and $script:LastToast -eq 'Focus music') 'already open in sight with nothing to play: Play now says so'
+foreach ($n in $fakes.Keys) { if ($real[$n]) { Set-Item "function:script:$n" $real[$n] } else { Remove-Item "function:$n" -ErrorAction SilentlyContinue } }
+$script:MediaReady = $ready; $script:Music = $null; $script:MusicOpened = $null; $script:MusicOpenedOn = $null; $script:MusicPlayer = ''; $script:FocusMusicIds = @{}
+# the window itself: a real one, out of sight
+Add-Type -Namespace TinopTest -Name Win -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, R1, B; } [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r); public static string At(IntPtr h) { R r; GetWindowRect(h, out r); return r.L + "," + r.T + " " + (r.R1 - r.L) + "x" + (r.B - r.T); } [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);'
+$cp = [System.Windows.Forms.CreateParams]::new(); $cp.Caption = 'Tinop test'; $cp.X = 300; $cp.Y = 200; $cp.Width = 640; $cp.Height = 400; $cp.Style = 0x00CF0000; $cp.ExStyle = 0x08000080     # (never takes the keyboard, no taskbar button)
+$w = [System.Windows.Forms.NativeWindow]::new(); $w.CreateHandle($cp); $h = $w.Handle.ToInt64()
+$area = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object { $_.Bounds.Right }, { $_.Bounds.Bottom })[-1].WorkingArea; $front = [SubNative]::GetForegroundWindow()
+$hid = Test-MusicOutOfSight $h; $ok = Show-MusicCorner $h; $at = [TinopTest.Win]::At($w.Handle); $same = [SubNative]::GetForegroundWindow() -eq $front
+Restore-MusicWindow; $min = [TinopTest.Win]::IsIconic($w.Handle); [void][TinopTest.Win]::ShowWindow($w.Handle, 4); $back = [TinopTest.Win]::At($w.Handle); $w.DestroyHandle()
+Assert ($hid -and $ok -and $at -eq "$($area.Right - 12),$($area.Bottom - 12) 640x400") "a window out of sight: 12 pixels of it show, in the corner of the screen ($hid, $ok, $at)"
+Assert $same 'without taking the keyboard'
+Assert ($min -and $back -eq '300,200 640x400') "then it is minimised, and opens again where it was ($min, $back)"
+Assert (-not (Test-MusicWindow $h) -and -not (Show-MusicCorner $h)) 'a window that is gone is left alone'
+Assert ((Find-MusicWindow) -is [long] -and (Test-LinkApp 'https')) 'no extra compiling when music starts'
+
+# focus music settings: a broken link, and words that fit
+$script:S.FocusMusicOn = $true; $script:S.FocusMusicWhen = 'login'
+foreach ($gone in 'Q:\Gone\My music', 'Q:\Gone\My music\', 'tidal:playlist/My music') { $script:S.FocusMusic = $gone; $r1 = Test-Call { Get-MusicSummary }; Assert ($r1 -eq 'On - My music, once when your laptop starts') "a drive that isn't there does not either ('$r1')" }
+foreach ($bad in 'https://', 'https:// my list', 'http:///x', 'https://exa mple.com/x') { $script:S.FocusMusic = $bad; $r1 = Test-Call { Get-MusicSummary }; Assert ($r1 -like 'On - *once when your laptop starts') "a broken link ('$bad') does not stop Settings from opening ('$r1')" }
+Assert ((Test-Call { Test-MusicLink 'https://' }) -eq $false -and (Test-Call { Test-MusicLink 'my playlist' }) -eq $false -and (Test-Call { Test-MusicLink 'https://exa mple.com/x' }) -eq $false) 'a link that cannot work is not saved'
+Assert ((Test-Call { Test-MusicLink $yt }) -eq $true -and (Test-Call { Test-MusicLink 'spotify:playlist:abc' }) -eq $true -and (Test-Call { Test-MusicLink 'open.spotify.com/playlist/abc' }) -eq $true) 'links that work are'
+$script:S.FocusMusic = $yt; Show-MusicSettings $null -NoShow; $mc = $script:MusicCtl
+Assert ($mc.On.Text -notlike '*session starts*' -and $mc.WhenHint.Text -like '*Play now*') "once at the start of the laptop: the words fit ('$($mc.On.Text)', '$($mc.WhenHint.Text)')"
+$mc.When.SelectedIndex = 1; Assert ($mc.WhenHint.Text -like 'Starting work:*') 'and they change with the choice'
+$script:LastMusicForm.Dispose(); $script:S.FocusMusicOn = $false; $script:S.FocusMusic = ''; & $usual
+
+# a shortcut that another app already has: the same keys with Shift, and you are told once
+& $usual; $script:KeysTold = ''; $script:FileNotes = @(); $script:Restarted = $false; $script:PausedUntil = $null; $script:FakeWithWindows = $false
+$script:FakeTaken = @('Ctrl+Alt+B'); Start-HotKeys
+Assert ((Get-HotKeyText 1) -eq 'Ctrl+Alt+Shift+B' -and (Get-HotKeyText 2) -eq 'Ctrl+Alt+S') "Ctrl+Alt+B is taken: Shift is added ('$(Get-HotKeyText 1)', '$(Get-HotKeyText 2)')"
+$script:FakeWithWindows = $true; $script:FakeDnd = $true; $r1 = (Get-StartNote).Text; $script:FakeDnd = $false; $script:FakeWithWindows = $false
+$r2 = (Get-StartNote).Text; $script:KeysTold = ''; Read-State; $r3 = (Get-StartNote).Text
+Assert ($r1 -notlike '*another app*' -and $r2 -like '*Ctrl+Alt+B is already used by another app, so Tinop uses Ctrl+Alt+Shift+B for a break now.*') "the note at start says so ('$r2')"
+Assert ($r3 -eq (Get-StartNote).Text -and $r3 -notlike '*another app*' -and $r3 -like 'I will remind you*') 'once, also after a restart (and not in a note you never got to see)'
+Show-Settings -NoShow; Assert ($script:SetCtl.HkNote.Text -like '*Ctrl+Alt+B is already used by another app, so Tinop uses Ctrl+Alt+Shift+B for a break now*') "Settings says so too ('$($script:SetCtl.HkNote.Text)')"
+$script:FakeTaken = @('Ctrl+Alt+B', 'Ctrl+Alt+Shift+B'); Start-HotKeys; $r1 = (Get-StartNote).Text
+Assert ((Get-HotKeyText 1) -eq '' -and $script:HotKeyPlan[0].Note -like '*Pick other keys for a break now') 'taken with Shift too: no shortcut, and Settings asks for other keys'
+$script:S.HotKeySnooze = 'Ctrl+Alt+Shift+B'; $script:FakeTaken = @('Ctrl+Alt+B'); Start-HotKeys; Assert ((Get-HotKeyText 1) -eq '' -and (Get-HotKeyText 2) -eq 'Ctrl+Alt+Shift+B') 'never the keys you chose for something else'
+& $usual; $script:FakeTaken = @(); Start-HotKeys; $r1 = (Get-StartNote).Text; $script:FakeTaken = @('Ctrl+Alt+B'); Start-HotKeys
+Assert ((Get-StartNote).Text -like '*another app*') 'free for a while and then taken again: worth a new note'
+$script:FakeTaken = @(); $script:KeysTold = ''; Save-State; Start-HotKeys
 
 # the windows: Settings, the heads-up, the break screen's size, the tray menu
 Show-Settings -NoShow

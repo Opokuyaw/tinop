@@ -340,7 +340,7 @@ function Get-TomorrowMorning {
 }
 function Save-State {
     try {
-        Save-JsonFile $StatePath @{ PausedUntil = $(if ($script:PausedUntil) { $script:PausedUntil.ToString('o') } else { $null }); HeadsUpSpot = $script:WarnSpot }
+        Save-JsonFile $StatePath @{ PausedUntil = $(if ($script:PausedUntil) { $script:PausedUntil.ToString('o') } else { $null }); HeadsUpSpot = $script:WarnSpot; KeysTold = $script:KeysTold }
     } catch { Write-Log "state write: $_" }
 }
 function Read-State {
@@ -350,6 +350,7 @@ function Read-State {
             $d = [datetime]::Parse($j.PausedUntil, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime()
             if ($d -gt (Get-Date)) { $script:PausedUntil = $d; $script:PauseWarned = ($d - (Get-Date)).TotalSeconds -le 60 }
         }
+        $script:KeysTold = [string]$j.KeysTold
         $hs = $j.HeadsUpSpot                                              # where you last dragged the heads-up
         if ($hs -and $hs.H -in 'L', 'R' -and $hs.V -in 'T', 'B') { $script:WarnSpot = @{ H = [string]$hs.H; X = [int]$hs.X; V = [string]$hs.V; Y = [int]$hs.Y } }
     } catch { Write-Log "state read: $_" }
@@ -365,7 +366,8 @@ function Get-StartNote {
     if ($script:Restarted) { return @{ Title = 'Tinop had a problem and started again'; Text = 'Next stand-up in {0} min. What went wrong is written down in error.log.' -f $script:S.IntervalMinutes; Seconds = 10; ByItself = $true } }
     $auto = Test-StartedWithWindows                       # (you didn't start it yourself just now)
     if ($script:PausedUntil) { return @{ Title = 'Tinop is off until ' + (Format-When $script:PausedUntil); Text = 'It will turn back on by itself. Right-click the icon near the clock to turn it on sooner.'; Seconds = 7; ByItself = $auto } }
-    @{ Title = 'Tinop is on'; Text = 'I will remind you to stand every {0} min. Right-click the icon near the clock for options.' -f $script:S.IntervalMinutes; Seconds = 7; ByItself = $auto }
+    $news = $(if ($auto -and (Test-QuietNow)) { '' } else { Get-HotKeyNews })                    # (not in a note that won't be shown)
+    @{ Title = 'Tinop is on'; Text = ('I will remind you to stand every {0} min. Right-click the icon near the clock for options.' -f $script:S.IntervalMinutes) + $news; Seconds = $(if ($news) { 15 } else { 7 }); ByItself = $auto }
 }
 function Set-PauseUntil([datetime]$until) {
     if ($script:Phase -eq 'Break') { return }

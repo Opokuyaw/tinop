@@ -104,6 +104,7 @@ try {
         Invoke-RestartWhenWanted
     })
     $script:Clock.Start()
+    Start-HotKeys       # a break now / snooze, in any app (Ctrl+Alt+B / Ctrl+Alt+S unless changed)
     $hello = Get-StartNote
     Show-Toast $hello.Title $hello.Text $hello.Seconds -ByItself:([bool]$hello.ByItself)
 
@@ -111,7 +112,6 @@ try {
     $warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })
     $warm.Start()
     Start-CalendarTimer   # reads your calendar link every 15 minutes (does nothing until it's set)
-    Start-HotKeys       # a break now / snooze, in any app (Ctrl+Alt+B / Ctrl+Alt+S unless changed)
     Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $UpdateRepo is set)
 
     [System.Windows.Forms.Application]::Run()
@@ -122,7 +122,7 @@ try {
 } finally {
     try { $script:Clock.Stop() } catch {}
     Save-Stats                           # the last few minutes of sitting time
-    try { Stop-FolderMusic } catch {}
+    try { Stop-FolderMusic; Restore-MusicWindow } catch {}
     try { $script:Tray.Visible = $false; $script:Tray.Dispose() } catch {}
     try { $script:HotKeys.Dispose() } catch {}
     Write-Log "closed: $(if ($script:CloseReason) { $script:CloseReason } else { 'you chose Exit' })"
