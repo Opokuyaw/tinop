@@ -114,7 +114,7 @@ Assert ((Get-StatusText) -eq 'Break waiting - your mic or camera is in use (Team
 Step-Tick 600; Assert ($script:Phase -eq 'Sitting') 'no break during a long call'
 $script:FakeIdle = 9999; $sat = $script:SatSeconds; Step-Tick 5
 Assert ($script:SatSeconds -gt $sat) 'sitting quietly in a call does not count as being away'
-$script:FakeIdle = 0; $script:FakeBusy = ''
+$script:FakeIdle = 0; $script:FakeBusy = ''; $script:ThereAt = [DateTime]::MinValue
 Step-Tick; Assert ($script:Phase -eq 'Warning' -and -not $script:HeldFor) 'call over: the heads-up comes first'
 Step-Tick 31; Assert ($script:Phase -eq 'Break') 'then the break'
 Invoke-Skip
@@ -377,6 +377,7 @@ if (Test-Path (Join-Path $script:FontDir 'Poppins-Regular.ttf')) {
     $fb = Fnt 10; $fs = Fnt 10 'Bold'
     Assert ($fb.Name -eq 'Poppins' -and $fs.Name -eq 'Poppins SemiBold') 'text uses Poppins, and SemiBold for bold'
     Assert ($script:FontWpf -like 'file:///*/fonts/#Poppins') 'the break screen reads Poppins from the fonts folder'
+    Assert ((Test-Call { Get-FontUri 'D:\Tom & Jerry\fonts' }) -eq 'file:///D:/Tom%20%26%20Jerry/fonts/#Poppins') 'also when there is an & in the path (the animated break screen could never open there)'
     Assert (Test-Path (Join-Path $script:FontDir 'OFL.txt')) "Poppins' licence travels with it"
     $fb.Dispose(); $fs.Dispose()
 }
@@ -392,6 +393,8 @@ Assert ([Math]::Round($bd.Sat, 1) -eq 16 -and $bd.Longest -eq 15 -and $bd.Snooze
 $script:Stats = @{ '2026-01-05' = @{ Done = 3; Skipped = 0; Snoozed = 1; Moved = $null } }
 $od = Get-StatDay '2026-01-05'
 Assert ($od.Sat -eq 0 -and $od.SnoozeHours.Count -eq 24 -and $od.Water -eq 0 -and $od.Done -eq 3) 'a day saved by an older version gets the new fields'
+$script:Stats = @{}; foreach ($i in 1..600) { Add-SittingTime 1 $i }; $sat = (Get-TodayStats).Sat
+Assert ([Math]::Abs($sat - 10) -lt 0.01) "ten minutes at your desk, second by second, are ten minutes ($sat)"
 # insights for "Your week"
 $k0 = (Get-Date).ToString('yyyy-MM-dd'); $k1 = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')
 $script:Stats = @{}; $d0 = Get-StatDay $k0; $d1 = Get-StatDay $k1
@@ -792,6 +795,9 @@ Assert (-not $script:BreakActive -and -not $script:BreakFadeOutAt) 'a break scre
 $keepTimes = $env:TINOP_RESTARTS; $env:TINOP_RESTARTS = ''
 Assert ((Test-MayRestart) -and (Test-MayRestart) -and (Test-MayRestart) -and -not (Test-MayRestart)) 'at most 3 times in an hour'
 $old = [DateTime]::UtcNow.AddHours(-2).Ticks; $env:TINOP_RESTARTS = "$old,$old,$old"; Assert (Test-MayRestart) 'restarts from longer ago do not count'
+$now = [DateTime]::UtcNow.Ticks; $env:TINOP_RESTARTS = "$now,$now,$now"      # (so that it doesn't really start again here)
+foreach ($v in 'SettingsOpen', 'MusicSettingsOpen') { $script:RestartWanted = $true; Set-Variable $v $true -Scope Script; Invoke-RestartWhenWanted; Assert $script:RestartWanted "not while you are changing something ($v)"; Set-Variable $v $false -Scope Script }
+$script:RestartWanted = $true; Invoke-RestartWhenWanted; Assert (-not $script:RestartWanted) 'but as soon as that is over'
 $env:TINOP_RESTARTS = $keepTimes
 $script:Restarted = $true; Assert ((Get-StartNote).Title -eq 'Tinop had a problem and started again') 'and it says that it did'; $script:Restarted = $false
 # Windows shutting down or signing out: the last minutes are saved first
@@ -803,7 +809,7 @@ Assert (-not $script:CloseReason) '(that can still be called off)'
 $script:SessionEnd.DestroyHandle(); $script:CloseReason = ''; $script:RestartWanted = $false; $script:Stats = $keepStats; Save-Stats; $script:ErrorTimes = @(); Reset-Cycle
 
 # the PC's clock put back (by hand, or by Windows): nothing waits until it has caught up again
-$usual = { foreach ($dk in @($script:Defaults.Keys)) { $script:S[$dk] = $script:Defaults[$dk] }; $script:FakeIdle = 0; $script:FakeBusy = ''; $script:FakeDnd = $false; $script:FakeWatching = $false; $script:PausedUntil = $null; $script:Phase = 'Sitting'; Reset-Cycle }
+$usual = { foreach ($dk in @($script:Defaults.Keys)) { $script:S[$dk] = $script:Defaults[$dk] }; $script:FakeIdle = 0; $script:FakeBusy = ''; $script:FakeDnd = $false; $script:FakeWatching = $false; $script:ThereAt = [DateTime]::MinValue; $script:PausedUntil = $null; $script:Phase = 'Sitting'; Reset-Cycle }
 & $usual; $script:SatSeconds = 600; $script:BusyAt = [DateTime]::UtcNow.AddHours(1); $script:CalFetchedAt = [DateTime]::UtcNow.AddMinutes(55); $script:DndAt = [DateTime]::MinValue
 $script:LastTick = [DateTime]::UtcNow.AddHours(1); Invoke-Tick      # the tick before was at 3:00, now it is 2:00
 Assert ([Math]::Abs($script:SatSeconds - 601) -lt 0.1) 'an hour back: the next break is not an hour later'
@@ -815,11 +821,19 @@ $script:LastTick = [DateTime]::UtcNow.AddHours(1); Invoke-Tick; Assert ($script:
 & $usual; $script:SatSeconds = 600; $script:FakeIdle = 900; $script:FakeWatching = $true; Step-Tick
 Assert ([Math]::Abs($script:SatSeconds - 601) -lt 0.1) 'not touching the mouse during a video is not getting up'
 $script:SatSeconds = 30 * 60 - 1; Step-Tick; Assert ($script:Phase -eq 'Break') 'and the break comes on time'; Invoke-Skip
-$script:SatSeconds = 600; $script:FakeIdle = 2.5 * 3600; Step-Tick; Assert ($script:SatSeconds -eq 0) 'after 2 hours without a touch, nobody is likely to be watching'
+$script:ThereAt = $script:ThereAt.AddMinutes(-5); $script:SatSeconds = 600; $script:FakeIdle = 2.5 * 3600; Step-Tick; Assert ($script:SatSeconds -eq 0) 'after 2 hours without a touch, nobody is likely to be watching'
 $script:SatSeconds = 600; $script:FakeIdle = 900; $script:FakeWatching = $false; Step-Tick; Assert ($script:SatSeconds -eq 0) 'no video: you were away, as before'
+# it ends (or the others hang up) and you still haven't touched anything: you were there until then
+& $usual; $script:SatSeconds = 600; $script:SessionsSinceLong = 2; $script:FakeIdle = 900; $script:FakeWatching = $true; Step-Tick; $script:FakeWatching = $false; Step-Tick
+Assert ([Math]::Abs($script:SatSeconds - 602) -lt 0.1 -and $script:SessionsSinceLong -eq 2) "a video that ends was not time away ($($script:SatSeconds) s, $($script:SessionsSinceLong) breaks)"
+$script:FakeBusy = 'call:Zoom'; Step-Tick; $script:FakeBusy = ''; Step-Tick; Assert ([Math]::Abs($script:SatSeconds - 604) -lt 0.1) 'nor was a call'
+$script:FakeIdle = 90; $script:FakeWatching = $true; Step-Tick; $script:FakeWatching = $false; $script:FakeIdle = 310; Step-Tick; Assert ([Math]::Abs($script:SatSeconds - 606) -lt 0.1) 'nor a video shorter than the time that counts as away'
+$script:ThereAt = $script:ThereAt.AddMinutes(-5); $script:FakeIdle = 1200; Step-Tick
+Assert ($script:SatSeconds -eq 0 -and $script:SessionsSinceLong -eq 2) "five minutes after it you were away for five minutes, not for all of it ($($script:SatSeconds) s, $($script:SessionsSinceLong) breaks)"
 $player = { param([string]$id, [string]$type, [string]$st) $o = [pscustomobject]@{ SourceAppUserModelId = $id; T = $type; St = $st }; $o | Add-Member ScriptMethod GetPlaybackInfo { [pscustomobject]@{ PlaybackType = $this.T; PlaybackStatus = $this.St } }; $o }
 Assert (Test-VideoPlaying @((& $player 'Spotify.exe' 'Music' 'Playing'), (& $player 'chrome' 'Music' 'Playing'))) 'a video in a browser tab counts'
 Assert (-not (Test-VideoPlaying @((& $player 'Spotify.exe' 'Music' 'Playing'), (& $player 'chrome' 'Music' 'Paused')))) 'music does not, and a paused video does not'
+$script:FocusMusicIds = @{ chrome = $true }; Assert (-not (Test-VideoPlaying @(& $player 'chrome' 'Music' 'Playing'))) 'nor does your focus music, when it is a YouTube link that plays in a browser tab'; $script:FocusMusicIds = @{}
 Assert ([SubNative]::ScreenKeptOn() -is [bool]) 'whether something keeps the screen on can be read from Windows'
 
 # Do not disturb: notes that come by themselves stay away; what matters waits
@@ -863,6 +877,16 @@ Start-Break; $script:BreakPlain = New-PlainBreak ([System.Drawing.Rectangle]::ne
 Start-Break; $script:BreakPlain = New-PlainBreak ([System.Drawing.Rectangle]::new(0, 0, 1280, 800)) @{ T = 'x' }; & $press $script:BreakPlain.Snooze; Assert ($script:Phase -eq 'Sitting' -and $script:SnoozesUsed -eq 1) 'and so does Snooze'
 $real = ${function:Open-BreakScreens}; ${function:Open-BreakScreens} = { $false }; Reset-Cycle; $done = [int](Get-TodayStats).Done; Start-Break; ${function:Open-BreakScreens} = $real
 Assert ($script:Phase -eq 'Sitting' -and -not $script:BreakActive -and [int](Get-TodayStats).Done -eq $done -and $script:LastToast -eq 'Time to stand up') 'no screen at all: a note instead, and it does not count as a break'
+# the animated one can't open, not even after Tinop started afresh to cure that: then it doesn't start afresh after every break
+$fakes = @{ 'New-BreakWindow' = { throw 'test: it cannot open' }; 'New-PlainBreak' = { throw 'test: no plain one here' }; 'New-DimScreen' = { [pscustomobject]@{ Controls = [System.Collections.ArrayList]@() } | Add-Member ScriptMethod Show {} -PassThru } }
+$real = @{}; foreach ($n in $fakes.Keys) { $real[$n] = (Get-Item "function:$n").ScriptBlock; Set-Item "function:script:$n" $fakes[$n] }
+$wants = foreach ($again in $false, $true) {
+    $script:BreakForms = [System.Collections.ArrayList]::new(); $script:BreakMirrors = [System.Collections.ArrayList]::new(); $script:BreakUI = $null; $script:RestartWanted = $false; $script:Restarted = $again
+    try { $script:Headless = $false; [void](Open-BreakScreens ([System.Drawing.Color]::White) @{ T = 'x' }) } finally { $script:Headless = $true }
+    $script:RestartWanted
+}
+foreach ($n in $real.Keys) { Set-Item "function:script:$n" $real[$n] }; $script:BreakForms = $null; $script:BreakMirrors = $null; $script:Restarted = $false
+Assert (($wants -join ',') -eq 'True,False') "Tinop starts afresh once to cure it, not after every break ($($wants -join ', '))"
 $script:ErrorTimes = @(); $script:RestartWanted = $false; & $usual
 
 # focus music: only your music is started, and an app that opened out of sight starts too
@@ -872,7 +896,7 @@ $fakes = @{
     'Start-Process' = { $script:Opened++; if ($script:OpensWindow) { $script:FakeWin = 77 } }; 'Test-MusicAppOpen' = { param($target) $target -like '*music.youtube.com*' -and [bool]$script:FakeWin }
     'Resolve-MusicTarget' = { param($target) if ($target -like '*music.youtube.com*') { @{ File = 'x'; Args = 'x' } } else { $target } }
     'Find-MusicWindow' = { $script:FakeWin }; 'Test-MusicWindow' = { param($h) $script:FakeWin -eq $h }; 'Test-MusicOutOfSight' = { param($h) $script:FakeHidden }
-    'Show-MusicCorner' = { param($h) $script:Corner = $h; $true }; 'Restore-MusicWindow' = { $script:Corner = 0 }
+    'Show-MusicCorner' = { param($h) $script:Corner = $h; $true }; 'Restore-MusicWindow' = { $script:Corner = 0 }; 'Watch-Music' = { $script:Watched++ }
 }
 $real = @{}; foreach ($n in $fakes.Keys) { $real[$n] = $(if (Test-Path "function:$n") { (Get-Item "function:$n").ScriptBlock }); Set-Item "function:script:$n" $fakes[$n] }
 $pl = {
@@ -896,7 +920,7 @@ $ready = $script:MediaReady; $script:MediaReady = $true; $script:FakeWin = 0; $s
 $script:MusicOpened = $yt; $script:MusicOpenedOn = (Get-Date).Date; $script:FakeWin = 77
 & $go 'break' $yt @((& $pl $recorder), (& $pl 'Chrome')) 3; Assert ($script:Pressed.Count -eq 0) "a paused voice recording or video is never started as your music ('$($script:Pressed -join ', ')')"
 & $go 'break' $yt @((& $pl $recorder), (& $pl $ytId)) 3; Assert (($script:Pressed -join ',') -eq $ytId) "your music app is carried on with ('$($script:Pressed -join ', ')')"
-& $go 'break' $yt @((& $pl 'Chrome' 'Paused' 'Lofi')) 3; Assert (($script:Pressed -join ',') -eq 'Chrome') 'also when Windows lists it as Chrome: it names an album, a video does not'
+& $go 'break' $yt @((& $pl 'Chrome' 'Paused' 'Lofi')) 3; Assert (($script:Pressed -join ',') -eq 'Chrome') 'also when it plays in an ordinary tab: it names an album, a video does not'
 & $go 'start' '' @((& $pl $recorder), (& $pl 'Chrome'), (& $pl 'Spotify.exe')) 3; Assert (($script:Pressed -join ',') -eq 'Spotify.exe') "nothing chosen: the last music, not a recording or a video ('$($script:Pressed -join ', ')')"
 & $go 'start' '' @((& $pl $recorder), (& $pl 'Chrome')) 3; Assert ($script:Pressed.Count -eq 0) 'by itself Tinop never starts a video'
 & $go 'manual' '' @((& $pl $recorder), (& $pl 'Chrome')) 3; Assert (($script:Pressed -join ',') -eq 'Chrome') "Play now may, but not a recording ('$($script:Pressed -join ', ')')"
@@ -904,6 +928,17 @@ $script:MusicOpened = $yt; $script:MusicOpenedOn = (Get-Date).Date; $script:Fake
 $script:FakeWin = 0; $script:MusicOpened = $null; $script:MusicOpenedOn = $null; $script:OpensWindow = $false; $late = & $pl 'MSEdge' 'Playing'
 & $go 'start' $web @() 6 { param($i) if ($i -eq 4) { [void]$script:FakeMgr.List.Add($late) } }; $r1 = $script:Opened; $late.St = 'Paused'
 & $go 'break' $web @((& $pl $recorder), $late) 3; Assert ($r1 -eq 1 -and $script:Opened -eq 0 -and ($script:Pressed -join ',') -eq 'MSEdge') "a playlist in a browser tab is carried on with there, not opened again ($r1, $($script:Opened), '$($script:Pressed -join ', ')')"
+# it starts only after Tinop stopped waiting, because you press play there: Tinop carries on with it, as its note said
+$fresh = { $script:MusicOpened = $null; $script:MusicOpenedOn = $null; $script:MusicPlayer = ''; $script:FocusMusicIds = @{}; $script:MediaSeen = @{ MSEdge = 'Playing' } }      # (it was playing when Tinop last looked, days ago)
+& $fresh; $tab = & $pl 'MSEdge' 'Playing'; & $go 'start' $web @() 70; $r1 = $script:Opened; Update-MusicPauseState @{ MSEdge = @{ St = 'Playing'; Session = $tab } }; $tab.St = 'Paused'
+& $go 'manual' $web @((& $pl $recorder), $tab) 3; Assert ($r1 -eq 1 -and $script:Opened -eq 0 -and ($script:Pressed -join ',') -eq 'MSEdge') "a playlist that starts late in its tab is carried on with too, not opened again ($r1, $($script:Opened), '$($script:Pressed -join ', ')')"
+Assert ([bool]$script:FocusMusicIds['MSEdge']) 'and it counts as your music'
+& $fresh; & $go 'start' $web @() 70; $script:MusicLateUntil = [DateTime]::UtcNow.AddSeconds(-1); Update-MusicPauseState @{ MSEdge = @{ St = 'Playing'; Session = $tab } }; Assert (-not $script:MusicPlayer) 'a video you play much later does not'
+$script:S.FocusMusicOn = $false; $script:Watched = 0; $script:MusicLateUntil = [DateTime]::UtcNow.AddMinutes(1); Step-Tick; $script:MusicLateUntil = [DateTime]::MinValue; Step-Tick
+Assert ($script:Watched -eq 1) "Tinop looks out for it even when you only use Play now ($($script:Watched))"
+# a video you start in Chrome while Tinop waits for the YouTube Music app is not your music
+& $fresh; $script:FakeWin = 0; $script:OpensWindow = $true; $tab = & $pl 'Chrome' 'Playing'; & $go 'start' $yt @() 6 { param($i) if ($i -eq 4) { [void]$script:FakeMgr.List.Add($tab) } }; $tab.St = 'Paused'
+& $go 'manual' $yt @($tab) 3; Assert ($script:Pressed.Count -eq 0) "a video you started while Tinop waited for the app is not your music ('$($script:Pressed -join ', ')')"
 # the app opens behind the window you're working in: YouTube Music makes no player while it is out of sight
 $script:MusicOpened = $null; $script:MusicOpenedOn = $null; $script:OpensWindow = $true; $script:FakeWin = 0; $script:FakeHidden = $true; $script:CornerAt = 0
 & $go 'start' $yt @() 12 { param($i) if ($script:Corner -and -not $script:CornerAt) { $script:CornerAt = $i }; if ($script:CornerAt -and $i -eq $script:CornerAt + 3) { [void]$script:FakeMgr.List.Add((& $pl $ytId 'Playing')) } }
@@ -934,6 +969,14 @@ Assert ($hid -and $ok -and $at -eq "$($area.Right - 12),$($area.Bottom - 12) 640
 Assert $same 'without taking the keyboard'
 Assert ($min -and $back -eq '300,200 640x400') "then it is minimised, and opens again where it was ($min, $back)"
 Assert (-not (Test-MusicWindow $h) -and -not (Show-MusicCorner $h)) 'a window that is gone is left alone'
+# the music app hangs while its corner shows: Tinop doesn't hang with it
+$far = [hashtable]::Synchronized(@{ H = 0; Hang = $false; Go = [Threading.ManualResetEvent]::new($false); Cp = $cp })
+$ps = [powershell]::Create(); [void]$ps.AddScript({ param($far) $w = [System.Windows.Forms.NativeWindow]::new(); $w.CreateHandle($far.Cp); $far.H = $w.Handle.ToInt64()
+    while (-not $far.Hang) { [System.Windows.Forms.Application]::DoEvents(); [Threading.Thread]::Sleep(10) }; $far.Hung = $true; [void]$far.Go.WaitOne(5000); $w.DestroyHandle() }).AddArgument($far)
+$job = $ps.BeginInvoke(); $sw = [Diagnostics.Stopwatch]::StartNew(); while (-not $far.H -and $sw.Elapsed.TotalSeconds -lt 20) { [Threading.Thread]::Sleep(20) }
+$ok = Show-MusicCorner $far.H; $far.Hang = $true; while (-not $far.Hung -and $sw.Elapsed.TotalSeconds -lt 30) { [Threading.Thread]::Sleep(20) }
+$sw.Restart(); Restore-MusicWindow; $ms = $sw.ElapsedMilliseconds; [void]$far.Go.Set(); [void]$ps.EndInvoke($job); $ps.Dispose()
+Assert ($ok -and $ms -lt 2500) "Tinop does not wait for a music app that hangs ($ok, $ms ms)"
 Assert ((Find-MusicWindow) -is [long] -and (Test-LinkApp 'https')) 'no extra compiling when music starts'
 
 # focus music settings: a broken link, and words that fit

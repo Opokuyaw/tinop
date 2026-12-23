@@ -559,7 +559,7 @@ function Open-BreakScreens($accent, $activity) {
         }
     }
     if (-not $script:BreakUI) {
-        $script:RestartWanted = $true                                    # Tinop starts afresh after this break: that usually cures it
+        $script:RestartWanted = -not $script:Restarted                   # Tinop starts afresh after this break: that usually cures it (if it has just done that, it didn't)
         try {
             $script:BreakPlain = New-PlainBreak $main.Bounds $activity
             [void]$script:BreakForms.Add($script:BreakPlain.Form)

@@ -66,12 +66,14 @@ function Test-MusicPlayer($session, [string]$album = $null) {
 }
 
 # ---- watching a video in an ordinary window? Then you're still sitting there, even without touching the mouse or
-# keyboard (full screen counts as busy already). Music doesn't count. A video on show also keeps the screen on, so one
-# playing out of sight in another tab doesn't count either. After 2 hours without a touch, nobody is likely to be watching.
+# keyboard (full screen counts as busy already). Music doesn't count, nor does the tab your focus music plays in. A video
+# on show also keeps the screen on, so one playing out of sight in another tab doesn't count either. After 2 hours without
+# a touch, nobody is likely to be watching.
 $script:WatchingAt = [DateTime]::MinValue; $script:WatchingLast = $false; $script:FakeWatching = $false
+$script:ThereAt = [DateTime]::MinValue      # when you were last in a call or watching something (see Invoke-Tick)
 function Test-VideoPlaying($sessions) {
     foreach ($s in $sessions) {
-        if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing' -and -not (Test-MusicPlayer $s)) { return $true }
+        if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing' -and -not $script:FocusMusicIds.ContainsKey([string]$s.SourceAppUserModelId) -and -not (Test-MusicPlayer $s)) { return $true }
     }
     $false
 }
@@ -148,6 +150,9 @@ function Update-MusicPauseState([hashtable]$current) {
         $st = [string]$current[$id].St; $was = [string]$script:MediaSeen[$id]
         if ($st -eq $was) { continue }
         if ($st -eq 'Playing') {
+            if ([DateTime]::UtcNow -lt $script:MusicLateUntil -and $id -match $script:BrowserPattern) {      # you pressed play on the link Tinop opened
+                $script:MusicPlayer = $id; $script:FocusMusicIds[$id] = $true; $script:MusicLateUntil = [DateTime]::MinValue
+            }
             if (Test-EntryIsMusic $current[$id] $id) { Set-UserPausedMusic $false }          # music is playing again
         } elseif ($was -eq 'Playing' -and $st -eq 'Paused' -and -not $byTinop -and $script:PausedMedia -notcontains $id) {
             if (Test-EntryIsMusic $current[$id] $id) { Set-UserPausedMusic $true; Write-MusicLog "you paused your music ($id) - it stays paused" }   # you paused it
@@ -191,6 +196,7 @@ $script:MusicTimer = $null
 $script:MusicOpened = $null     # what Tinop last opened (and on which day), so it is resumed rather than opened again
 $script:MusicOpenedOn = $null
 $script:MusicPlayer = ''        # the player that played what Tinop opened (a browser, when there is no app for the link)
+$script:MusicLateUntil = [DateTime]::MinValue      # until then: a browser that starts playing is playing the link Tinop opened
 function Test-OpenedToday([string]$target) { $script:MusicOpened -eq $target -and $script:MusicOpenedOn -eq (Get-Date).Date }
 
 # Every focus-music decision goes in music.log (kept under 200 KB), so "why did my music start?" has an answer.
@@ -232,9 +238,9 @@ function Get-LoginMusicBlock {
 }
 
 # ---- is your music app already open? Then Tinop never opens a second copy of it.
-# Is this player your music? By its id, or because it is the browser that plays the link Tinop opened today. And Windows
-# can list the YouTube Music app as plain "Chrome": while its window is open, a player there that names an album is it
-# (a video doesn't name one).
+# Is this player your music? By its id, or because it is the browser that plays the link Tinop opened today. YouTube Music
+# can also be open in an ordinary tab: while a window shows it, a browser that names an album is playing it (a video
+# doesn't name one).
 function Test-IsMyPlayer($session, $m, [bool]$ytOpen) {
     $id = [string]$session.SourceAppUserModelId
     ($m.Keyword -and $id -match $m.Keyword) -or ($id -eq $script:MusicPlayer -and (Test-OpenedToday $m.Target)) -or
@@ -480,7 +486,7 @@ function Step-FocusMusic {
     if ($script:MediaReady) { $mgr = Get-MediaManager; if ($mgr) { $sessions = @($mgr.GetSessions()) } }
     $playing = @($sessions | Where-Object { [string]$_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' } | ForEach-Object { [string]$_.SourceAppUserModelId })
     if ($playing.Count -or (Test-FolderMusicPlaying)) {
-        if ($m.Launched -and $playing.Count) {   # next time, carry on there rather than open it again
+        if ($m.Launched -and $playing.Count -and ($m.Web -or -not $m.Keyword)) {   # next time, carry on there rather than open it again (an app is known by its id)
             $script:MusicPlayer = @(@($playing | Where-Object { $m.Before -notcontains $_ }) + $playing)[0]
             if (-not $m.Keyword) { $script:FocusMusicIds[$script:MusicPlayer] = $true }
         }
@@ -492,7 +498,10 @@ function Step-FocusMusic {
         if ($m.AlreadyOpen) { Stop-NothingToPlay $m; return }
         Stop-MusicWait '  gave up - it never started playing'
         # opened it, but it never started (e.g. Spotify's web player): say so, rather than leave you wondering
-        if ($m.Launched) { Show-MusicNote $m 'Focus music is open' "It didn't start by itself - press play there. After that, Tinop carries on with it." 10 }
+        if ($m.Launched) {
+            if ($m.Web) { $script:MediaSeen = @{}; $script:MusicLateUntil = [DateTime]::UtcNow.AddMinutes(10) }     # (nothing plays now: whatever does later has just started)
+            Show-MusicNote $m 'Focus music is open' "It didn't start by itself - press play there. After that, Tinop carries on with it." 10
+        }
         return
     }
     if (Test-MusicFolder $m.Target) {
@@ -533,7 +542,7 @@ function Step-FocusMusic {
                 else { Start-Process -FilePath $launch -ErrorAction Stop }
             }
             catch { Stop-MusicWait; Show-MusicNote $m 'Focus music' ("Tinop couldn't open your music. Check it in Settings > Focus music.") 8; Write-Log "focus music open: $_"; return }
-            $m.Launched = $true; $m.App = $launch -is [hashtable]; $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date
+            $m.Launched = $true; $m.App = $launch -is [hashtable]; $m.Web = "$launch" -match '^https?:'; $script:MusicOpened = $m.Target; $script:MusicOpenedOn = (Get-Date).Date
             Write-MusicLog "  opened $(if ($m.App) { 'the app' } else { 'it' })"
             return
         }

@@ -168,7 +168,7 @@ function Update-Posture([double]$sec, [double]$rem) {
 
 # Moments Tinop remembers: "last looked at", "close this at". When the PC's clock is put back they all lie ahead, and
 # everything would wait until the clock has caught up again. So they are put back with it.
-$script:Moments = @('BusyAt', 'DndAt', 'MotionAt', 'WatchingAt', 'MediaWatchAt', 'MediaActAt', 'YtMusicAppAt', 'StatsSavedAt', 'CalExpandedAt', 'CalFetchedAt', 'ErrorToldAt', 'TinopStartedAt',
+$script:Moments = @('BusyAt', 'DndAt', 'MotionAt', 'WatchingAt', 'ThereAt', 'MediaWatchAt', 'MediaActAt', 'MusicLateUntil', 'YtMusicAppAt', 'StatsSavedAt', 'CalExpandedAt', 'CalFetchedAt', 'ErrorToldAt', 'TinopStartedAt',
     'ToastShownAt', 'ToastHideAt', 'WarnSlideStart', 'BreakShownAt', 'BreakDoneAt', 'BreakFadeOutAt', 'EyeEndAt')
 function Move-Moments([double]$sec) {
     foreach ($n in $script:Moments) {
@@ -184,7 +184,7 @@ function Invoke-Tick {
     if ($delta -lt 0) { Move-Moments ($delta - 1); $delta = 1 }     # the clock was put back: carry on as if it hadn't been
 
     Close-StuckWindows
-    if ($script:S.FocusMusicOn) { try { Watch-Music } catch {} }   # notices when you pause your music yourself
+    if ($script:S.FocusMusicOn -or $now -lt $script:MusicLateUntil) { try { Watch-Music } catch {} }   # notices when you pause your music yourself
     if ($script:Phase -eq 'Break') { Update-Break $delta; Update-Tray; return }
     if ($delta -gt 120) { Register-Rest $delta; $script:MusicArmed = $true; Reset-Cycle; Update-Tray; return }   # PC was asleep - you were away
 
@@ -214,13 +214,13 @@ function Invoke-Tick {
         Update-Tray; return
     }
     $script:HoursEnded = $false
-    # Away from the keyboard long enough? That counts as a break - start fresh.
+    # Away from the keyboard long enough? That counts as a break - start fresh. In a call or watching something you're
+    # still sitting there, even without touching the keyboard: then the time away counts from when that ended.
     $idle = Get-IdleSeconds
-    $away = $idle -ge [double]$script:S.IdleResetMinutes * 60
-    # in a call or watching something you're still sitting there, even without touching the keyboard
-    if ($away -and ((Get-BusyReason) -or (Test-Watching $idle))) { $away = $false }
-    if ($away) {
-        Register-Rest $idle
+    if ($idle -ge 60 -and ((Get-BusyReason) -or (Test-Watching $idle))) { $script:ThereAt = $now }
+    $away = [Math]::Min($idle, ($now - $script:ThereAt).TotalSeconds)
+    if ($away -ge [double]$script:S.IdleResetMinutes * 60) {
+        Register-Rest $away
         $script:MusicArmed = $true
         if ($script:SatSeconds -gt 0 -or $script:Phase -eq 'Warning') { Reset-Cycle }
         Update-Tray; return

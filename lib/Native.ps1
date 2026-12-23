@@ -385,6 +385,7 @@ public static class MusicWindow {
     [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref Place p);
     [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref Place p);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int how);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
 
@@ -436,11 +437,11 @@ public static class MusicWindow {
         return true;
     }
     public static bool YouWentToIt() { return shown != IntPtr.Zero && GetForegroundWindow() == shown; }
-    public static void PutBack() {
+    public static void PutBack() {                                                     // (0x4000, Async, 4: without waiting for the app - it may hang)
         IntPtr h = shown; shown = IntPtr.Zero; if (h == IntPtr.Zero || !IsWindow(h)) return;
         bool max = was.Show == 3 || (was.Flags & 2) != 0, yours = GetForegroundWindow() == h; Place p = was;
-        SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x13);                             // no longer on top
-        if (yours) { p.Show = max ? 3 : 1; p.Flags = 0; } else { ShowWindow(h, 7); p.Show = 7; p.Flags = max ? 2 : 0; }     // (2: maximised again when you open it)
+        SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x4013);                           // no longer on top
+        if (yours) { p.Show = max ? 3 : 1; p.Flags = 4; } else { ShowWindowAsync(h, 7); p.Show = 7; p.Flags = max ? 6 : 4; }     // (2: maximised again when you open it)
         SetWindowPlacement(h, ref p);
     }
 }

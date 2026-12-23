@@ -67,8 +67,9 @@ $script:FontNames = @((New-Object System.Drawing.Text.InstalledFontCollection).F
 function Select-Font([string[]]$choices) { foreach ($c in $choices) { if ($script:FontNames -contains $c) { return $c } }; 'Segoe UI' }
 $script:FontBody = Select-Font @('Poppins', 'Segoe UI Variable Text', 'Segoe UI')
 $script:FontSemi = Select-Font @('Poppins SemiBold', 'Segoe UI Variable Display Semib', 'Segoe UI Semibold')
-# the break screen (WPF) reads fonts straight from a folder: "file:///…/fonts/#Poppins"
-$script:FontWpf = $(if ($script:FontFamilies.ContainsKey('Poppins')) { [Uri]::new($script:FontDir.TrimEnd('\') + '\').AbsoluteUri + '#Poppins' }
+# the break screen (WPF) reads fonts straight from a folder: "file:///…/fonts/#Poppins" (its text is XML, where an & in the path is an error)
+function Get-FontUri([string]$dir) { [Uri]::new($dir.TrimEnd('\') + '\').AbsoluteUri.Replace('&', '%26') + '#Poppins' }
+$script:FontWpf = $(if ($script:FontFamilies.ContainsKey('Poppins')) { Get-FontUri $script:FontDir }
     elseif ($script:FontNames -contains 'Poppins') { 'Poppins' } else { 'Segoe UI' })
 # Windows' Settings > Accessibility > Text size makes Tinop's text bigger too.
 $script:TextScale = $(if ($SmokeTest) { 1.0 } else { [Math]::Max(1.0, [SubNative]::TextScale()) })

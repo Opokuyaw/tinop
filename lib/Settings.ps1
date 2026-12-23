@@ -222,7 +222,7 @@ function Add-Stat([string]$Field) {
 # Saved every 5 minutes (not every second), and whenever anything else is saved.
 function Add-SittingTime([double]$seconds, [double]$stretch) {
     $day = Get-StatDay ((Get-Date).ToString('yyyy-MM-dd'))
-    $day.Sat = [Math]::Round([double]$day.Sat + $seconds / 60, 2)
+    $day.Sat = [double]$day.Sat + $seconds / 60          # (not rounded: a second at a time, that adds up to 20 % too much)
     if ($stretch / 60 -gt [double]$day.Longest) { $day.Longest = [Math]::Round($stretch / 60, 1) }
     if (([DateTime]::UtcNow - $script:StatsSavedAt).TotalMinutes -ge 5 -and -not $script:Headless) { Save-Stats }
 }

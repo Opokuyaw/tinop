@@ -52,7 +52,7 @@ function Test-MayRestart {
 $last = @(Get-RestartTimes) | Select-Object -Last 1
 $script:Restarted = [bool]$last -and ([DateTime]::UtcNow.Ticks - [long]$last) -lt 2 * [TimeSpan]::TicksPerMinute      # did it just do that?
 function Invoke-RestartWhenWanted {
-    if (-not $script:RestartWanted -or $script:SettingsOpen -or $script:BreakActive) { return }      # (not while you're changing something, or during a break)
+    if (-not $script:RestartWanted -or $script:SettingsOpen -or $script:MusicSettingsOpen -or $script:BreakActive) { return }      # (not while you're changing something, or during a break)
     $script:RestartWanted = $false
     if (-not (Test-MayRestart)) { return }
     $script:RestartNow = $true; $script:CloseReason = 'to start again after an error'
