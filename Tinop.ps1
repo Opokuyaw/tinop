@@ -26,7 +26,7 @@
 param([switch]$SmokeTest, [string]$ExportIcon)
 
 # This version of Tinop. Raise it before building a new setup file (Build Setup.cmd): major.minor.patch.
-$TinopVersion = '1.0.2'
+$TinopVersion = '1.1.0'
 # Where new versions are published: the GitHub repository as "owner/name" (its Releases page).
 # Empty = the update check is off.
 $UpdateRepo = 'Opokuyaw/tinop'
