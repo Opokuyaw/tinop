@@ -147,6 +147,25 @@ public class HotKeys : NativeWindow, IDisposable {
     }
     public void Dispose() { Clear(); DestroyHandle(); }
 }
+// Hears that Windows is about to shut down or sign you out: Asked ("may I?" - it can still be called off), then Ending.
+public class SessionEnd : NativeWindow {
+    public event EventHandler Asked, Ending;
+    public SessionEnd() { CreateHandle(new CreateParams()); }
+    protected override void WndProc(ref Message m) {
+        if (m.Msg == 0x11) { Tell(Asked); m.Result = (IntPtr)1; return; }
+        if (m.Msg == 0x16) { if (m.WParam != IntPtr.Zero) Tell(Ending); m.Result = IntPtr.Zero; return; }
+        base.WndProc(ref m);
+    }
+    void Tell(EventHandler h) { try { if (h != null) h(this, EventArgs.Empty); } catch { } }
+}
+// An error that nothing could catch is closing Tinop: write it down, so Tinop never disappears without a trace.
+public static class LastWords {
+    static string log;
+    public static void Listen(string path) { if (log == null) AppDomain.CurrentDomain.UnhandledException += Write; log = path; }
+    static void Write(object sender, UnhandledExceptionEventArgs e) {
+        try { File.AppendAllText(log, DateTime.Now.ToString("s") + "  closed by an error: " + e.ExceptionObject + "\r\n"); } catch { }
+    }
+}
 // The tray menu in Tinop's dark colours, used when Windows itself is in dark mode.
 public class DarkMenuColors : ProfessionalColorTable {
     static readonly Color Bg = Color.FromArgb(32, 35, 43), Hi = Color.FromArgb(56, 60, 72), Line = Color.FromArgb(64, 68, 80);

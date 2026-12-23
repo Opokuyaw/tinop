@@ -19,8 +19,19 @@ $StatePath    = Join-Path $DataDir 'state.json'
 $StartupLnk   = Join-Path ([Environment]::GetFolderPath('Startup')) 'Tinop.lnk'
 $Launcher     = Join-Path $ScriptDir 'Tinop.vbs'
 
+# The log (error.log): what went wrong, and when Tinop started and closed. The same line again within a minute is
+# counted, not written; and at 200 KB a new log is started (the one before stays as error.old.log).
+$script:LogSeen = @{}
 function Write-Log([string]$msg) {
-    try { Add-Content -Path $LogPath -Value ('{0}  {1}' -f (Get-Date -Format s), $msg) } catch {}
+    try {
+        $now = [DateTime]::UtcNow; $seen = $script:LogSeen[$msg]
+        if ($seen -and [Math]::Abs(($now - $seen.At).TotalSeconds) -lt 60) { $seen.More++; return }
+        if ($script:LogSeen.Count -ge 200) { $script:LogSeen.Clear() }
+        $script:LogSeen[$msg] = @{ At = $now; More = 0 }
+        if ($seen.More) { $msg += " (and $($seen.More) more times in between)" }
+        if ((Test-Path -LiteralPath $LogPath) -and (Get-Item -LiteralPath $LogPath).Length -gt 200KB) { Move-Item -LiteralPath $LogPath -Destination (Join-Path $DataDir 'error.old.log') -Force }
+        Add-Content -LiteralPath $LogPath -Value ('{0}  {1}' -f (Get-Date -Format s), $msg)
+    } catch {}
 }
 
 # ---------------------------------------------------------------- look and feel

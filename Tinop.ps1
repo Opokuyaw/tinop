@@ -12,6 +12,7 @@
 #   Cycle.ps1           the sitting/break timer, being away or busy, turning Tinop off
 #   Popups.ps1          the small note, "Your week" and the heads-up
 #   BreakScreen.ps1     the full-screen break and its animations
+#   Errors.ps1          what happens when something goes wrong, and when Windows shuts down
 #   SettingsWindow.ps1  the Settings and Focus music windows
 #   Updates.ps1         the once-a-day "is there a newer Tinop?" check
 #   Tray.ps1            the tray icon and its menu
@@ -33,11 +34,13 @@ $UpdateRepo = 'Opokuyaw/tinop'
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+# errors in a window come to Tinop (see Errors.ps1), not to Windows' own "unhandled exception" box
+[System.Windows.Forms.Application]::SetUnhandledExceptionMode('CatchException')
 
 $ScriptDir = Split-Path -Parent $PSCommandPath
 $LibDir = Join-Path $ScriptDir 'lib'
 # Loaded in this order, into this script's scope: each part can use everything loaded before it.
-$TinopParts = @('Native', 'Look', 'Files', 'Settings', 'Sounds', 'Media', 'Calendar', 'Cycle', 'Popups', 'BreakScreen', 'SettingsWindow', 'Updates', 'Tray')
+$TinopParts = @('Native', 'Look', 'Files', 'Settings', 'Sounds', 'Media', 'Calendar', 'Cycle', 'Popups', 'BreakScreen', 'Errors', 'SettingsWindow', 'Updates', 'Tray')
 foreach ($part in $TinopParts) {
     $file = Join-Path $LibDir "$part.ps1"
     if (-not (Test-Path -LiteralPath $file)) {
@@ -81,37 +84,49 @@ try { Initialize-Sounds } catch { Write-Log "sounds: $_" }
 
 if ($SmokeTest) { . (Join-Path $LibDir 'SelfTest.ps1'); return }
 
-try { Initialize-Wpf } catch { Write-Log ('wpf helper: ' + $_) }
-Initialize-Media
-Build-Tray
-if (-not $script:SettingsFound) { Show-Settings -FirstRun }
-Reset-Cycle
-Read-State   # still off from before a restart? stay off until the time that was set
-Update-Tray
+$cantGoOn = $false
+try {
+    Write-Log "started: Tinop $TinopVersion"
+    Start-ErrorHandling
+    Start-SessionWatch
+    try { Initialize-Wpf } catch { Write-Log ('wpf helper: ' + $_) }
+    Initialize-Media
+    Build-Tray
+    if (-not $script:SettingsFound) { Show-Settings -FirstRun }
+    Reset-Cycle
+    Read-State   # still off from before a restart? stay off until the time that was set
+    Update-Tray
 
-$script:Clock = [System.Windows.Forms.Timer]::new()
-$script:Clock.Interval = 1000
-$script:Clock.add_Tick({
-    try { Invoke-Tick }
-    catch { Write-Log ('tick: ' + $_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage) }
-})
-$script:Clock.Start()
-$hello = Get-StartNote
-Show-Toast $hello.Title $hello.Text $hello.Seconds
+    $script:Clock = [System.Windows.Forms.Timer]::new()
+    $script:Clock.Interval = 1000
+    $script:Clock.add_Tick({
+        try { Invoke-Tick } catch { Invoke-UnexpectedError $_.Exception 'the timer' }
+        Invoke-RestartWhenWanted
+    })
+    $script:Clock.Start()
+    $hello = Get-StartNote
+    Show-Toast $hello.Title $hello.Text $hello.Seconds
 
-$warm = [System.Windows.Forms.Timer]::new(); $warm.Interval = 4000
-$warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })
-$warm.Start()
-Start-CalendarTimer   # reads your calendar link every 15 minutes (does nothing until it's set)
-Start-HotKeys       # a break now / snooze, in any app (Ctrl+Alt+B / Ctrl+Alt+S unless changed)
-Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $UpdateRepo is set)
+    $warm = [System.Windows.Forms.Timer]::new(); $warm.Interval = 4000
+    $warm.add_Tick({ $warm.Stop(); Invoke-WarmUp })
+    $warm.Start()
+    Start-CalendarTimer   # reads your calendar link every 15 minutes (does nothing until it's set)
+    Start-HotKeys       # a break now / snooze, in any app (Ctrl+Alt+B / Ctrl+Alt+S unless changed)
+    Start-UpdateTimer   # the once-a-day "newer Tinop?" check (does nothing until $UpdateRepo is set)
 
-[System.Windows.Forms.Application]::Run()
-
-$script:Clock.Stop()
-try { Save-Stats } catch {}          # the last few minutes of sitting time
-try { Stop-FolderMusic } catch {}
-$script:Tray.Visible = $false
-if ($script:HotKeys) { try { $script:HotKeys.Dispose() } catch {} }
-$script:Tray.Dispose()
-try { $script:Mutex.ReleaseMutex() } catch {}
+    [System.Windows.Forms.Application]::Run()
+} catch {
+    Write-Log ('stopped by an error: ' + $_.Exception.Message + ' ' + ($_.InvocationInfo.PositionMessage -replace '\s*\r?\n\s*', ' '))
+    $script:CloseReason = 'an error it could not get past'
+    $script:RestartNow = Test-MayRestart; $cantGoOn = -not $script:RestartNow
+} finally {
+    try { $script:Clock.Stop() } catch {}
+    Save-Stats                           # the last few minutes of sitting time
+    try { Stop-FolderMusic } catch {}
+    try { $script:Tray.Visible = $false; $script:Tray.Dispose() } catch {}
+    try { $script:HotKeys.Dispose() } catch {}
+    Write-Log "closed: $(if ($script:CloseReason) { $script:CloseReason } else { 'you chose Exit' })"
+    try { $script:Mutex.ReleaseMutex(); $script:Mutex.Dispose() } catch {}      # (let go of completely, or a new Tinop thinks this one is still running)
+}
+if ($script:RestartNow) { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\wscript.exe') -ArgumentList "`"$Launcher`"" }
+elseif ($cantGoOn) { [void][System.Windows.Forms.MessageBox]::Show("Tinop had to close: something keeps going wrong. Your history and settings are saved.`n`nStart it again from the Start menu. What went wrong is written down in:`n$LogPath", 'Tinop') }

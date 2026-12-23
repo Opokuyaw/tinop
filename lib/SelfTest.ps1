@@ -721,6 +721,56 @@ Assert ($sn.Title -eq 'Your break history is safe' -and $sn.Text -like 'It is. Y
 $script:FileNotes.Clear(); $script:PausedUntil = (Get-Date).AddMinutes(30); Assert ((Get-StartNote).Title -like 'Tinop is off until*') 'turned off: says until when'
 $script:PausedUntil = $null; $script:S = $keepSet; $script:Stats = $keepStats; $script:WarnSpot = $keepSpot; & $fresh 'settings'; & $fresh 'state'; Save-Stats; Save-Settings
 
+# when something goes wrong: it is written down, and Tinop carries on
+$logText = { if (Test-Path $LogPath) { [IO.File]::ReadAllText($LogPath) } else { '' } }
+if (Test-Path $LogPath) { Remove-Item $LogPath }; $script:LogSeen = @{}
+foreach ($i in 1..50) { Write-Log 'the same thing' }; Write-Log 'another thing'
+Assert (@(Get-Content $LogPath).Count -eq 2) 'an error that comes every second is not written every second'
+$script:LogSeen['the same thing'].At = [DateTime]::UtcNow.AddSeconds(-61); Write-Log 'the same thing'
+Assert (@(Get-Content $LogPath)[-1] -like '*the same thing (and 49 more times in between)') 'but once a minute, with how often it came'
+[IO.File]::WriteAllText($LogPath, ('x' * 210KB)); Write-Log 'a long time later'
+Assert ((Get-Item $LogPath).Length -lt 1KB -and (Get-Item (Join-Path $DataDir 'error.old.log')).Length -gt 200KB) 'the log starts a new page before it gets big'
+Add-Type -AssemblyName WindowsBase; Start-ErrorHandling
+$script:ErrorToldAt = [DateTime]::MinValue; $script:ErrorTimes = @(); $script:LastToast = ''; $script:Phase = 'Sitting'; Reset-Cycle; $script:SatSeconds = 500
+$ctl = [System.Windows.Forms.Control]::new(); $null = $ctl.Handle
+[void]$ctl.BeginInvoke([System.Windows.Forms.MethodInvoker] { throw 'a broken button' }); [System.Windows.Forms.Application]::DoEvents()
+Assert ((& $logText) -like '*unexpected error*a broken button*') 'an error in a window is written down, and Tinop is still here'
+Assert ($script:LastToast -eq 'Tinop hit a problem and carried on' -and $script:SatSeconds -eq 500) 'it says so, and the timer keeps its place'
+$script:LastToast = ''
+[void][System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Normal, [Action] { throw 'a broken drawing' }); [System.Windows.Forms.Application]::DoEvents()
+Assert ((& $logText) -like '*unexpected error*a broken drawing*') 'the same for an error on the break screen (this used to close Tinop)'
+Assert ($script:LastToast -eq '') 'you are told at most once an hour'
+$ctl.Dispose()
+# during a break: never stuck behind a broken break screen
+$done = [int](Get-TodayStats).Done; $skip = [int](Get-TodayStats).Skipped
+$script:ErrorTimes = @(); $script:RestartWanted = $false; Start-Break; Invoke-UnexpectedError ([Exception]::new('one')) 'the break screen'
+Assert ($script:Phase -eq 'Break') 'one error does not end a break'
+Invoke-UnexpectedError ([Exception]::new('two')) 'the break screen'; Invoke-UnexpectedError ([Exception]::new('three')) 'the break screen'
+Assert ($script:Phase -eq 'Sitting' -and -not $script:BreakActive) 'errors one after another close the break screen'
+Assert ([int](Get-TodayStats).Done -eq $done -and [int](Get-TodayStats).Skipped -eq $skip -and $script:RestartWanted) 'that break counts as neither done nor skipped, and Tinop starts afresh'
+$script:RestartWanted = $false; $script:ErrorTimes = @(); foreach ($i in 1..5) { Invoke-UnexpectedError ([Exception]::new("e$i")) 'a window' }; Assert ($script:Phase -eq 'Sitting' -and -not $script:RestartWanted) 'outside a break a few of them are only written down'
+foreach ($i in 1..15) { Invoke-UnexpectedError ([Exception]::new('e')) 'the timer' }; Assert $script:RestartWanted 'but when they keep coming, Tinop starts afresh too'
+Reset-Cycle; Start-Break; $done = [int](Get-TodayStats).Done; $script:BreakUI = @{}; $script:BreakLeft = 0
+foreach ($i in 1..3) { try { Step-Tick } catch {} }
+Assert ([int](Get-TodayStats).Done -eq $done + 1) 'a break that finishes behind a broken screen counts once, not every second'
+$script:BreakUI = $null; $script:BreakDoneAt = (Get-Date).AddSeconds(-1); Step-Tick; Assert ($script:Phase -eq 'Sitting') 'and ends as usual'
+$script:ToastForm = [System.Windows.Forms.Form]::new(); $script:ToastHideAt = [DateTime]::UtcNow.AddSeconds(-10); Step-Tick; Assert ($null -eq $script:ToastForm) 'a note that got stuck is closed'
+$script:Phase = 'Sitting'; $script:BreakActive = $true; $script:BreakFadeOutAt = [DateTime]::UtcNow.AddSeconds(-5); Step-Tick
+Assert (-not $script:BreakActive -and -not $script:BreakFadeOutAt) 'a break screen that got stuck while fading out is closed'
+# if it really cannot go on, it starts itself again - but not forever
+$keepTimes = $env:TINOP_RESTARTS; $env:TINOP_RESTARTS = ''
+Assert ((Test-MayRestart) -and (Test-MayRestart) -and (Test-MayRestart) -and -not (Test-MayRestart)) 'at most 3 times in an hour'
+$old = [DateTime]::UtcNow.AddHours(-2).Ticks; $env:TINOP_RESTARTS = "$old,$old,$old"; Assert (Test-MayRestart) 'restarts from longer ago do not count'
+$env:TINOP_RESTARTS = $keepTimes
+$script:Restarted = $true; Assert ((Get-StartNote).Title -eq 'Tinop had a problem and started again') 'and it says that it did'; $script:Restarted = $false
+# Windows shutting down or signing out: the last minutes are saved first
+Start-SessionWatch; $keepStats = $script:Stats; $script:Stats = @{}; (Get-StatDay (Get-Date).ToString('yyyy-MM-dd')).Sat = 42
+$tell = { param([int]$msg, [int]$w) $a = [object[]]@([System.Windows.Forms.Message]::Create($script:SessionEnd.Handle, $msg, [IntPtr]$w, [IntPtr]::Zero)); [void][SessionEnd].GetMethod('WndProc', [Reflection.BindingFlags]'NonPublic, Instance').Invoke($script:SessionEnd, $a); [int]$a[0].Result }
+Assert ((& $tell 0x11 0) -eq 1 -and (Read-Stats)[(Get-Date).ToString('yyyy-MM-dd')].Sat -eq 42) 'Windows asks whether it may shut down: Tinop saves and says yes'
+Assert (-not $script:CloseReason) '(that can still be called off)'
+[void](& $tell 0x16 1); Assert ($script:CloseReason -like 'Windows*' -and (& $logText) -like '*closed: Windows*') 'and when it really does, the log says why Tinop closed'
+$script:SessionEnd.DestroyHandle(); $script:CloseReason = ''; $script:RestartWanted = $false; $script:Stats = $keepStats; Save-Stats; $script:ErrorTimes = @(); Reset-Cycle
+
 # the windows: Settings, the heads-up, the break screen's size, the tray menu
 Show-Settings -NoShow
 Show-Settings -FirstRun -NoShow

@@ -171,6 +171,7 @@ function Invoke-Tick {
     $delta = ($now - $script:LastTick).TotalSeconds
     $script:LastTick = $now
 
+    Close-StuckWindows
     if ($script:S.FocusMusicOn) { try { Watch-Music } catch {} }   # notices when you pause your music yourself
     if ($script:Phase -eq 'Break') { Update-Break $delta; Update-Tray; return }
     if ($delta -gt 120) { Register-Rest $delta; $script:MusicArmed = $true; Reset-Cycle; Update-Tray; return }   # PC was asleep - you were away
@@ -347,6 +348,7 @@ function Get-StartNote {
         $next = $(if ($script:PausedUntil) { 'Tinop is off until ' + (Format-When $script:PausedUntil) + '.' } else { 'Next stand-up in {0} min.' -f $script:S.IntervalMinutes })
         return @{ Title = $n[0].Title; Text = $n[0].Text + $more + ' ' + $next; Seconds = 20 }
     }
+    if ($script:Restarted) { return @{ Title = 'Tinop had a problem and started again'; Text = 'Next stand-up in {0} min. What went wrong is written down in error.log.' -f $script:S.IntervalMinutes; Seconds = 10 } }
     if ($script:PausedUntil) { return @{ Title = 'Tinop is off until ' + (Format-When $script:PausedUntil); Text = 'It will turn back on by itself. Right-click the icon near the clock to turn it on sooner.'; Seconds = 7 } }
     @{ Title = 'Tinop is on'; Text = 'I will remind you to stand every {0} min. Right-click the icon near the clock for options.' -f $script:S.IntervalMinutes; Seconds = 7 }
 }

@@ -601,6 +601,7 @@ function Update-Break([double]$delta) {
 
 function Complete-Break {
     $script:BreakLeft = 0
+    $script:BreakDoneAt = (Get-Date).AddSeconds(3.8)  # (first, so an error further on can't make it count twice)
     Add-MovedMinutes ($script:BreakTotal / 60)
     Add-Stat 'Done'                                  # (this saves both)
     if ($script:BreakIsLong) { $script:SessionsSinceLong = 0 } else { $script:SessionsSinceLong++ }
@@ -618,7 +619,6 @@ function Complete-Break {
         try { Start-ConfettiBurst $ui } catch { Write-Log "confetti: $_" }
     }
     Play-Done
-    $script:BreakDoneAt = (Get-Date).AddSeconds(3.8)
 }
 
 function Invoke-Skip {
